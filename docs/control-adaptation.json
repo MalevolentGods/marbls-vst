@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "task": "T018",
+  "files": [
+    {
+      "source": "third_party/cobbles/src/MarblesEngine.h",
+      "source_sha256": "600989c2187499a6ac2ddfd0bc7501a68a3011281b8aaf349351afd03d158cbf",
+      "adapted": "src/control/MarblesEngine.h",
+      "adapted_sha256": "b8fe8bde2ea7d81ab4ae2b6f31e469914da7ab86ff104b2f885404789803b4f6",
+      "changes": [
+        "owning namespace from cobbles to marbls::control",
+        "const restore input; private restoreFields validation helper; non-processing API contract",
+        "opaque fixed native RuntimeEngineState and capture/apply methods for bounded runtime handoff"
+      ]
+    },
+    {
+      "source": "third_party/cobbles/src/MarblesEngine.cpp",
+      "source_sha256": "8e6be66c1e6176bb73d6d8b1c17caf952e6550e70a938abae96189de7ca79c45",
+      "adapted": "src/control/MarblesEngine.cpp",
+      "adapted_sha256": "79083986764121801967550a9a412a5f9398c1ca8c55b569b1cfead509a5b592",
+      "changes": [
+        "owning namespace from cobbles to marbls::control",
+        "stable owned snapshot and staging engine before active restore; invalid input no longer reseeds active state",
+        "native scalar copying through the existing visitor, with self-pointer rebasing and destination-local RNG binding"
+      ]
+    },
+    {
+      "source": "third_party/cobbles/src/EngineState.h",
+      "source_sha256": "e60b973eebd64d4f358f5c0496cf82868f6ed229351d234190be892e1ef62670",
+      "adapted": "src/control/EngineState.h",
+      "adapted_sha256": "e44929b0af0ad874c0eb54a03d9308e223b645020219f7d2a7419f1bb383e5ef",
+      "changes": [
+        "owning namespace from cobbles to marbls::control",
+        "reject noncanonical high 32 bits of f32 scalar slots"
+      ]
+    },
+    {
+      "source": "third_party/cobbles/src/FactoryScales.h",
+      "source_sha256": "de799840b651aa365378150587d317d5fa4d6315161ad27a280c388ddad41701",
+      "adapted": "src/control/FactoryScales.h",
+      "adapted_sha256": "2404591419ffbefebaa048e3cb6e9b72f2123409e491ada837f17d65ec4b05b0",
+      "changes": [
+        "owning namespace from cobbles to marbls::control"
+      ]
+    }
+  ],
+  "bridge": {
+    "source": "third_party/cobbles/src/Sequencer.cpp",
+    "source_sha256": "0cacf0ac09ae9652ee1736f2a501eeb6f23556ea236ab7256cdd79a0ae95b7ba",
+    "adapted": [
+      "src/control/ClockBridge.h",
+      "src/control/ClockBridge.cpp"
+    ],
+    "changes": [
+      "new Host-only scheduler derived from five-frame timing and fixed delayed queue",
+      "wide integer scheduling and fractional PPQ; raw-t output deliveries, no MIDI output",
+      "bounded prevalidated runtime baseline and owned continuation; full host/MIDI/capture integration remains later"
+    ]
+  }
+}

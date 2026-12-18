@@ -1,0 +1,14 @@
+[
+  {
+    "id": "M4A-alac-44100-2ch-24bit",
+    "file": "generated/M4A-alac-44100-2ch-24bit.m4a",
+    "sha256": "2db3028e82769509cd85592f70fdd6872befdb6346e35234374e18eae229b0e6",
+    "oracle_sha256": "a1357f1940e150d01813827c8e704aab01caad012a928c9b14638304dd627cf3"
+  },
+  {
+    "id": "M4A-alac-48000-2ch-24bit",
+    "file": "generated/M4A-alac-48000-2ch-24bit.m4a",
+    "sha256": "18e4b306ba66fa302cef437c3b600728205aa19754dde197930537054ce418e9",
+    "oracle_sha256": "2007018e6d4a2468a429be212b3d949be5292c6ccc517854da2665976994d5c2"
+  }
+]

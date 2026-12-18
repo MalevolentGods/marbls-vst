@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "version": 1,
+  "kernel": "sinc(pi*x) * I0(8.6*sqrt(1-(x/16)^2))/I0(8.6), abs(x)<16",
+  "base_taps": 32,
+  "maximum_taps": 560,
+  "radius": 16,
+  "samples_per_source_frame": 1024,
+  "beta": 8.6,
+  "entries": 16385,
+  "table_bytes_per_instance": 131080,
+  "interpolation": "linear in continuous-kernel distance; per-output DC normalization over the full kernel, including zero-extended sample positions",
+  "ratio_scaling": "kernel distance / max(1, step); tap count ceil(32*max(1, step))",
+  "table_binary64_le_sha256": "398f1267d9ef05cbbdac2a90277d245d6d60d8d854c479a8d3c7c82163583071",
+  "header_sha256": "8381b45481621ab56b8a575585f2d6825a2fdf1e97534537973d1569c2e3dcb0",
+  "generator_sha256": "fa57ef740d4838ce18b3f783302225694a33bb344f62da31cbd097a45e3ff20e",
+  "test_contract": "tests/render/sinc-contract.json",
+  "test_contract_sha256": "7fc425ee4927aae06956b0a6c0a5eada46ed6e429234f04f24dabd2f3b14f62a"
+}

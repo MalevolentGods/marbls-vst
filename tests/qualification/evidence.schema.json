@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://malevolentgods.com/schemas/marbls-task-evidence-v1.json",
+  "title": "MARBLS task/build evidence",
+  "type": "object",
+  "required": [
+    "schema",
+    "task",
+    "status",
+    "category",
+    "recorded_at",
+    "source_revision"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^T[0-9]{3}$"
+    },
+    "status": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "PENDING",
+        "BLOCKED",
+        "NOT APPLICABLE"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_revision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "builds": {
+      "type": "object"
+    },
+    "files": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Null source_revision requires recorded source/dependency hashes in the task-specific fields. Native candidate records additionally require build hash, device/driver, rate/buffer/host and scenario outcomes; this schema alone does not establish qualification."
+}

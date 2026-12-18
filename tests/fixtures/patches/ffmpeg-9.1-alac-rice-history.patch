@@ -1,0 +1,44 @@
+--- a/libavcodec/alac.c
++++ b/libavcodec/alac.c
+@@ -120,7 +120,7 @@
+ 
+     for (i = 0; i < nb_samples; i++) {
+         int k;
+-        unsigned int x;
++        unsigned int x, coded;
+ 
+         if (get_bits_left(gb) <= 0)
+             return AVERROR_INVALIDDATA;
+@@ -128,13 +128,13 @@
+         /* calculate rice param and decode next value */
+         k = av_log2((history >> 9) + 3);
+         k = FFMIN(k, alac->rice_limit);
+-        x = decode_scalar(gb, k, bps);
+-        x += sign_modifier;
++        coded = decode_scalar(gb, k, bps);
++        x = coded + sign_modifier;
+         sign_modifier = 0;
+         output_buffer[i] = (x >> 1) ^ -(x & 1);
+ 
+-        /* update the history */
+-        if (x > 0xffff)
++        /* Test the coded value before restoring the zero-run modifier. */
++        if (coded > 0xffff)
+             history = 0xffff;
+         else
+             history +=         x * rice_history_mult -
+--- a/libavcodec/alacenc.c
++++ b/libavcodec/alacenc.c
+@@ -342,9 +342,10 @@
+         history += x * s->rc.history_mult -
+                    ((history * s->rc.history_mult) >> 9);
+ 
++        /* Test the coded value before resetting the zero-run modifier. */
++        if (x - sign_modifier > 0xFFFF)
++            history = 0xFFFF;
+         sign_modifier = 0;
+-        if (x > 0xFFFF)
+-            history = 0xFFFF;
+ 
+         if (history < 128 && i < s->frame_size) {
+             unsigned int block_size = 0;

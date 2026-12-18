@@ -1,0 +1,116 @@
+<Ableton Creator="Ableton Live 12.2.7" MinorVersion="12.0_12203">
+  <LiveSet>
+    <Pointee Id="10" />
+    <MainTrack>
+      <DeviceChain>
+        <Mixer>
+          <Tempo>
+            <Manual Value="0" />
+          </Tempo>
+          <Volume>
+            <Manual Value="0" />
+          </Volume>
+          <Pan>
+            <Manual Value="0" />
+          </Pan>
+        </Mixer>
+      </DeviceChain>
+    </MainTrack>
+    <PreHearTrack Value="0" />
+    <NextPointeeId Value="0" />
+    <HighlightedTrackIndex Value="0" />
+    <Transport>
+      <LoopOn Value="0" />
+      <CurrentTime Value="0" />
+      <LoopStart Value="0" />
+      <LoopLength Value="0" />
+    </Transport>
+    <SelectedDocumentViewInMainWindow Value="0" />
+    <LatencyCompensation Value="2" />
+    <Tracks>
+      <MidiTrack Id="19">
+        <Name>
+          <EffectiveName Value="0" />
+          <UserName Value="0" />
+        </Name>
+        <TrackDelay>
+          <Value Value="0" />
+        </TrackDelay>
+        <DeviceChain>
+          <Mixer>
+            <SoloSink Value="0" />
+            <Volume>
+              <Manual Value="0" />
+            </Volume>
+            <Pan>
+              <Manual Value="0" />
+            </Pan>
+            <Speaker>
+              <Manual Value="0" />
+            </Speaker>
+            <Sends Value="0" />
+          </Mixer>
+          <MainSequencer>
+            <MonitoringEnum Value="0" />
+            <Recorder>
+              <IsArmed Value="0" />
+            </Recorder>
+          </MainSequencer>
+          <MidiInputRouting>
+            <Target Value="0" />
+            <UpperDisplayString Value="0" />
+          </MidiInputRouting>
+          <AudioOutputRouting>
+            <Target Value="AudioOut/Main" />
+          </AudioOutputRouting>
+          <DeviceChain>
+            <Devices>
+              <Plugin>
+                <Vst3Preset>
+                  <ControllerState Value="0" />
+                  <ProcessorState />
+                  <Uid>
+                    <Fields.0 Value="-557416571" />
+                    <Fields.1 Value="-970044886" />
+                    <Fields.2 Value="-1366683473" />
+                    <Fields.3 Value="1056341377" />
+                  </Uid>
+                  <IsOn Value="true" />
+                </Vst3Preset>
+              </Plugin>
+            </Devices>
+          </DeviceChain>
+        </DeviceChain>
+        <AutomationEnvelopes>
+          <Envelopes Value="0" />
+        </AutomationEnvelopes>
+        <AutomationTarget Id="1" />
+        <ModulationTarget Id="2" />
+        <PluginFloatParameter>
+          <ParameterId Value="512" />
+          <ParameterValue>
+            <Manual Value="0" />
+          </ParameterValue>
+        </PluginFloatParameter>
+        <MidiClip Time="0">
+          <CurrentStart Value="0" />
+          <CurrentEnd Value="0" />
+          <Loop>
+            <LoopStart Value="0" />
+            <LoopEnd Value="0" />
+            <OutMarker Value="0" />
+            <LoopOn Value="0" />
+            <StartRelative Value="0" />
+          </Loop>
+          <Envelopes>
+            <Envelopes Value="0" />
+          </Envelopes>
+          <Name Value="0" />
+          <Disabled Value="false" />
+          <MidiNoteEvent Time="2" Duration="0.25" Velocity="127" />
+          <MidiKey Value="38" />
+        </MidiClip>
+      </MidiTrack>
+    </Tracks>
+  </LiveSet>
+</Ableton>

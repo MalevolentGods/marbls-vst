@@ -1,0 +1,162 @@
+--- third_party/cobbles/src/MarblesEngine.h
++++ src/control/MarblesEngine.h
+@@ -8,7 +8,15 @@
+ #include <algorithm>
+ #include <cstddef>
+ 
+-namespace cobbles {
++namespace marbls::control {
++class MarblesEngine;
++class RuntimeEngineState {
++    friend class MarblesEngine;
++    std::array<std::uint64_t,4096> fields_{};
++    bool ready_{};
++public:
++    bool ready() const noexcept {return ready_;}
++};
+ constexpr int engineBlock = 5;
+ constexpr double engineRate = 32000.0;
+ struct EngineParameters {
+@@ -63,17 +71,22 @@
+     void process(const EngineParameters &, const EngineInput &, EngineOutput &);
+     void loadScale(int slot, const marbles::Scale &);
+     void save(EngineSnapshot &);
+-    bool restore(EngineSnapshot &);
++    // Non-processing validation transaction. Never use raw archive parsing from
++    // a host processing entry; the coordinator stages complete target states.
++    bool restore(const EngineSnapshot &);
++    void captureRuntime(RuntimeEngineState&) noexcept;
++    bool applyRuntime(const RuntimeEngineState&) noexcept;
+     void invalidateHostPhase() {
+         t.get().InvalidateHostPhase();
+     }
+     static bool validScale(const marbles::Scale &);
+ 
+   private:
++    bool restoreFields(EngineSnapshot &);
+     FirmwareObject<marbles::RandomGenerator> random;
+     FirmwareObject<marbles::RandomStream> stream;
+     FirmwareObject<marbles::TGenerator> t;
+     FirmwareObject<marbles::XYGenerator> xy;
+     bool gateTail[3][2]{}, noteTail[3][2]{};
+ };
+-} // namespace cobbles
++} // namespace marbls::control
+--- third_party/cobbles/src/MarblesEngine.cpp
++++ src/control/MarblesEngine.cpp
+@@ -4,8 +4,43 @@
+ #include "MarblesEngine.h"
+ #include <algorithm>
+ #include <memory>
++#include <cstring>
+ 
+-namespace cobbles {
++namespace marbls::control {
++namespace {
++// Native fixed scalar copies for this binary's constructed objects. These slots
++// have no public byte/length input and cannot be populated from a host stream.
++// The shared visitor also converts self-relative sequence pointers to indices.
++template<bool Read> struct NativeTransfer {
++    static constexpr bool reading=Read;
++    using Fields=std::array<std::uint64_t,4096>;
++    std::conditional_t<Read,const Fields,Fields>& fields;
++    std::size_t position{};
++    bool ok{true};
++    void check(bool condition) noexcept { ok &= condition; }
++    template<class... T> void operator()(T&... values) noexcept { (field(values),...); }
++    template<class T> void field(T& value) noexcept {
++        if constexpr(std::is_array_v<T>) for(auto& item:value) field(item);
++        else if constexpr(std::is_arithmetic_v<T> || std::is_enum_v<T>) {
++            static_assert(sizeof(T)<=sizeof(std::uint64_t));
++            if(position==fields.size()) {ok=false;return;}
++            if constexpr(Read) std::memcpy(&value,&fields[position++],sizeof(T));
++            else {fields[position]=0;std::memcpy(&fields[position++],&value,sizeof(T));}
++        } else EngineAccess::visit(*this,value);
++    }
++};
++}
++void MarblesEngine::captureRuntime(RuntimeEngineState& state) noexcept {
++    NativeTransfer<false> copy{state.fields_};
++    copy(random.get(),t.get(),xy.get(),gateTail,noteTail);
++    state.ready_=copy.ok;
++}
++bool MarblesEngine::applyRuntime(const RuntimeEngineState& state) noexcept {
++    if(!state.ready_) return false;
++    NativeTransfer<true> copy{state.fields_};
++    copy(random.get(),t.get(),xy.get(),gateTail,noteTail);
++    return copy.ok;
++}
+ void MarblesEngine::init(uint32_t seed) {
+     random.reset();
+     stream.reset();
+@@ -112,15 +147,22 @@
+     a(random.get(), t.get(), xy.get(), gateTail, noteTail);
+     state.size = a.ok ? uint32_t(a.position) : 0;
+ }
+-bool MarblesEngine::restore(EngineSnapshot &state) {
++bool MarblesEngine::restore(const EngineSnapshot &source) {
++    if (source.size > source.bytes.size() || source.size == 0)
++        return false;
++    EngineSnapshot stable = source;
++    MarblesEngine staging;
++    if (!staging.restoreFields(stable))
++        return false;
++    // The stable owned bytes passed complete staging validation. The active
++    // engine is touched only after success; failed input never reseeds it.
++    return restoreFields(stable);
++}
++bool MarblesEngine::restoreFields(EngineSnapshot &state) {
+     if (state.size > state.bytes.size() || state.size == 0)
+         return false;
+     StateArchive<true> a{std::span(state.bytes.data(), state.size)};
+     a(random.get(), t.get(), xy.get(), gateTail, noteTail);
+-    if (!a.ok || a.position != state.size) {
+-        init(1);
+-        return false;
+-    }
+-    return true;
++    return a.ok && a.position == state.size;
+ }
+-} // namespace cobbles
++} // namespace marbls::control
+--- third_party/cobbles/src/EngineState.h
++++ src/control/EngineState.h
+@@ -11,7 +11,7 @@
+ #include <span>
+ #include <type_traits>
+ 
+-namespace cobbles {
++namespace marbls::control {
+ // Explicit field archive. Never persists object layout, padding, or pointers.
+ struct EngineSnapshot {
+     std::array<uint8_t, 32768> bytes{};
+@@ -157,9 +157,10 @@
+                     data[position++] = uint8_t(bits >> (8 * i));
+             }
+             if constexpr (Read) {
+-                if constexpr (std::is_same_v<T, float>)
++                if constexpr (std::is_same_v<T, float>) {
++                    check((bits >> 32) == 0);
+                     value = std::bit_cast<float>(uint32_t(bits));
+-                else if constexpr (std::is_same_v<T, double>)
++                } else if constexpr (std::is_same_v<T, double>)
+                     value = std::bit_cast<double>(bits);
+                 else {
+                     value = static_cast<T>(bits);
+@@ -175,4 +176,4 @@
+             EngineAccess::visit(*this, value);
+     }
+ };
+-} // namespace cobbles
++} // namespace marbls::control
+--- third_party/cobbles/src/FactoryScales.h
++++ src/control/FactoryScales.h
+@@ -28,7 +28,7 @@
+ 
+ #pragma once
+ #include "marbles/random/quantizer.h"
+-namespace cobbles {
++namespace marbls::control {
+ inline const marbles::Scale preset_scales[6] = {
+   // C major
+   {

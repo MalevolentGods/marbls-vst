@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "recorded_before_coefficients": true,
+  "source_rates": [1, 7350, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 47999, 48000, 64000, 88200, 96000, 176400, 192000],
+  "host_rates": [44100, 48000, 88200, 96000, 176400, 192000],
+  "semitones": [-24, -12, 0, 7.37, 12, 24],
+  "source_rate_scope": "All named codec/host qualification rates, legal lower ADTS/MPEG rates, the accepted PCM lower endpoint, and a nonstandard legal integer rate. Arbitrary other integer PCM rates are bounded analytically and have additional seeded geometry tests.",
+  "signals": "Unit complex tone: independent float32 cosine and sine planes. Interior samples exclude boundary support. Magnitude of the two outputs measures phase-independent response without FFT leakage. DC uses constant ones. Finite events and endpoint impulses are separate zero-extension tests.",
+  "passband": {"frequencies": "0, .025, .05, ..., .4 times min(1, 1/step) cycles/source frame", "max_error_db": 0.1, "dc_max_absolute_error": 0.00001},
+  "stopband": {"frequencies": "17 equally spaced points from .6/step through .5 cycles/source frame, only if .6/step <= .5", "max_amplitude": 0.001, "max_dbfs": -60},
+  "phases": "32 output indices spanning the interior with deterministic modular offsets; no boundary transient contributes to spectral acceptance",
+  "output_frames": "ceil(extent / step) in both directions; rounding error >= 0 and < 1 output frame",
+  "step": "sourceRate / hostRate * exp2(semitones / 12)",
+  "maximum_taps": 560,
+  "neighbor_reads": "NaNs outside each selected extent must never enter outputs; ASan observes exact-size source buffers; reversed virtual signals equal explicit reversed data",
+  "impulse_alignment": "At equal rates/unpitched, endpoint and interior unit impulses peak at the corresponding virtual frame; symmetric interpolation around an interior impulse has no added delay"
+}

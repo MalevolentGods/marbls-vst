@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "version": "9.1",
+  "status": "VERIFIED_WITH_RECORDED_LOCAL_PATCH",
+  "source_url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+  "source_sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
+  "signature_sha256": "8c0bf6017492434e11766c6cc841b30e4a6b31e896eaf813de0acd05757fd50e",
+  "official_key_url": "https://ffmpeg.org/ffmpeg-devel.asc",
+  "key_sha256": "397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5",
+  "verified_fingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8",
+  "verification_log": "../qualification/evidence/automated/T003/signature.log",
+  "configuration": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers\nbuilt with Apple clang version 21.0.0 (clang-2100.1.1.101)\nconfiguration: --prefix=/Users/oberon/Projects/coding/other/MalevolentMucs-VST/tools/ffmpeg/install --cc=clang --cxx=clang++ --arch=arm64 --disable-doc --disable-debug --disable-network --disable-autodetect --disable-audiotoolbox --disable-videotoolbox --disable-metal --enable-libmp3lame --enable-libvorbis --extra-cflags=-I/opt/homebrew/include --extra-ldflags=-L/opt/homebrew/lib\nlibavutil      61. 19.100 / 61. 19.100\nlibavcodec     63. 24.100 / 63. 24.100\nlibavformat    63. 16.100 / 63. 16.100\nlibavdevice    63.  5.100 / 63.  5.100\nlibavfilter    12.  8.100 / 12.  8.100\nlibswscale     10.  5.100 / 10.  5.100\nlibswresample   7.  6.100 /  7.  6.100\n\nExiting with exit code 0\n",
+  "binaries": {
+    "ffmpeg": {
+      "path": "tools/ffmpeg/ffmpeg-9.1/ffmpeg",
+      "sha256": "11dc7aa0a678f5ef9a4572657b58d86c1433646aac376f5c658b39ce85a7b0d4"
+    },
+    "ffprobe": {
+      "path": "tools/ffmpeg/ffmpeg-9.1/ffprobe",
+      "sha256": "0bba756b15ddb2f08d09526fd7d2a56a2312ecea0544c3c225f34535da1bc455"
+    }
+  },
+  "encoder_dependencies": [
+    {
+      "path": "/opt/homebrew/Cellar/lame/3.100/lib/libmp3lame.0.dylib",
+      "sha256": "3ed639aaad2ca985776df91dc15d11b50340905d6d4b86bc77bb718794352f7a",
+      "role": "fixture encoding only; independent FFmpeg native decoding"
+    },
+    {
+      "path": "/opt/homebrew/Cellar/libvorbis/1.3.7/lib/libvorbis.0.dylib",
+      "sha256": "38df2463cc776f5a4dd58331e0abb46dba0a143b65e345ece328ea61978dd795",
+      "role": "fixture encoding only; independent FFmpeg native decoding"
+    },
+    {
+      "path": "/opt/homebrew/Cellar/libvorbis/1.3.7/lib/libvorbisenc.2.dylib",
+      "sha256": "aae189d5bbbabb0c1369ba62a88e93e7d9c76a40f6424295f6c60b6b9ca8dca2",
+      "role": "fixture encoding only; independent FFmpeg native decoding"
+    },
+    {
+      "path": "/opt/homebrew/Cellar/libogg/1.3.6/lib/libogg.0.8.6.dylib",
+      "sha256": "57e31e257f6293a07a2fc1e25ec02534fa307f7d94653decd6a98c0b5f961352",
+      "role": "fixture encoding only; independent FFmpeg native decoding"
+    },
+    {
+      "path": "/opt/homebrew/Cellar/flac/1.5.0/bin/flac",
+      "sha256": "8480f3b9f5e7c095bad331ac201fb7dc80098878d19c26a22a806d9440267098",
+      "role": "fixture encoding only; independent FFmpeg native decoding"
+    }
+  ],
+  "decoders": {
+    "PCM": "native PCM",
+    "FLAC": "flac",
+    "Vorbis": "vorbis",
+    "MP3": "mp3float",
+    "AAC": "aac",
+    "ALAC": "alac"
+  },
+  "runtime_linkage": "none; development fixture tools only",
+  "recorded_at": "2026-11-30T16:40:33.201306+00:00",
+  "local_patches": [
+    {
+      "path": "tests/fixtures/patches/ffmpeg-9.1-alac-raw32.patch",
+      "sha256": "d19a1c259e33d029949bd817e0d34d89cc92a3d84abb080230cc9b2294e20775",
+      "reason": "Uncompressed 32-bit stereo frames do not use the extra stereo prediction bit; apply bps guard only to compressed frames",
+      "red_evidence": "tests/qualification/evidence/automated/T003/alac-oracle-red.log"
+    },
+    {
+      "path": "tests/fixtures/patches/ffmpeg-9.1-alac-rice-history.patch",
+      "sha256": "e6453f0e747d95ceecd44b7f398075294ec9f861d02b5f228e90403ef0b3ba37",
+      "reason": "Clamp Rice history using the coded residual before the zero-run sign modifier; fixes incompatible paired encoder/decoder behavior",
+      "upstream_patch_author": "metebalci",
+      "upstream_commit_in_submission": "987d896ca22f661096c714ae11a3515cd4946d92",
+      "upstream_submission": "https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/25791",
+      "published_patch": "https://mail-archive.com/ffmpeg-devel%40ffmpeg.org/msg191797.html",
+      "red_evidence": "tests/qualification/evidence/automated/T029/apple-integer-diagnostic.log"
+    }
+  ],
+  "unmodified_toolchain_record": "tests/qualification/evidence/automated/T003/unmodified-ffmpeg-toolchain.json",
+  "build_environment": {
+    "DEVELOPER_DIR": "/Library/Developer/CommandLineTools"
+  },
+  "modified_source_files": [
+    "libavcodec/alac.c",
+    "libavcodec/alacenc.c"
+  ],
+  "modified_source_sha256": {
+    "libavcodec/alac.c": "56fc6e3c757713e6db58477d5c805c041e9e45f61a2def7bf23a04cc7905466a",
+    "libavcodec/alacenc.c": "01d1b0db9202508ca02f9989dd4b98ff79c65fec46a6e408c7ea2b81a3847d63"
+  }
+}

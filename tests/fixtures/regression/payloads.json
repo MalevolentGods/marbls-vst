@@ -1,0 +1,233 @@
+{
+  "WAV-pcm-44100-2ch-24bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 2756,
+      "rate": 44100,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 2756,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 22048,
+      "payload_offset": 40193,
+      "reference_kind": 3
+    },
+    "preset_sha256": "b06b9ab5397a34dd0ec53cd7b3f9d039ed774349a6345618e4f437efe55aad17"
+  },
+  "WAV-pcm-48000-1ch-16bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 1,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 1,
+      "selected_channels": [
+        0,
+        0
+      ],
+      "payload_bytes": 12000,
+      "payload_offset": 40193,
+      "reference_kind": 3
+    },
+    "preset_sha256": "2f135c133c8850332ef4905a18a7687b595a9d26226ff23d7235a803a1fd521f"
+  },
+  "WAV-pcm-48000-2ch-16bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40193,
+      "reference_kind": 3
+    },
+    "preset_sha256": "50e732dc3dcfece409f0c6dff0768e610ef2614343acb8a4ffd8b0a27a3dddf8"
+  },
+  "WAV-pcm-48000-2ch-32bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40193,
+      "reference_kind": 3
+    },
+    "preset_sha256": "e0b3ed2ce9c70c43e2c295d5c9221ea1c9b650d8ff35cf4b1c71df0cf5f5f16e"
+  },
+  "WAV-float-48000-2ch-32bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 1,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40191,
+      "reference_kind": 3
+    },
+    "preset_sha256": "45a195d357767136300f2028efe25326e66012382b5877d86f0c194cde4cc815"
+  },
+  "OGG-libvorbis-48000-2ch-32bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 1,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40197,
+      "reference_kind": 3
+    },
+    "preset_sha256": "94bf622923adda441002425475300e5f7082211f7f9d74ae40d8144660b2c44d"
+  },
+  "M4A-alac-48000-2ch-24bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40200,
+      "reference_kind": 3
+    },
+    "preset_sha256": "c3272bd7e1222b221ae99843481bf234d96b43bbfb53cd5f69ee4ee287d7a3ab"
+  },
+  "FLAC-flac-48000-6ch-24bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 6,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40190,
+      "reference_kind": 3
+    },
+    "preset_sha256": "7abc781036e53590576bd1e2aac19345787facf799a739d0277d111e0b943f9d"
+  },
+  "WAV-pcm-96000-2ch-24bit": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 6000,
+      "rate": 96000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 6000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 48000,
+      "payload_offset": 40193,
+      "reference_kind": 3
+    },
+    "preset_sha256": "05cccea5103755d8c5ac6553c4b75e7519c6d94bc9fda4b7b4f837e316727eb3"
+  },
+  "MP3-libmp3lame-48000-2ch-16bit-cbr": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 1,
+      "frames": 3000,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 3000,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 24000,
+      "payload_offset": 40244,
+      "reference_kind": 3
+    },
+    "preset_sha256": "5266b6e80f4da09ae29b67c0f487ca6e9ebf91c28962c71c069533dd8ff14c33"
+  },
+  "boundary-2147483648-audio": {
+    "inspection": {
+      "decode_error": 0,
+      "has_sample": true,
+      "storage": 0,
+      "frames": 4800,
+      "rate": 48000,
+      "channels": 2,
+      "region_start": 0,
+      "region_end": 4800,
+      "source_channels": 2,
+      "selected_channels": [
+        0,
+        1
+      ],
+      "payload_bytes": 38400,
+      "payload_offset": 40200,
+      "reference_kind": 3
+    },
+    "preset_sha256": "4e107a97d72b1a92aaba180b374fa7972e42004e84222acf2d6d7bb6c3815b58"
+  }
+}

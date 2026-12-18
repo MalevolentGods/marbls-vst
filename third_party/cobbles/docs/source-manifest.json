@@ -1,0 +1,132 @@
+{
+  "eurorack_revision": "f4cfa7697095a28d292bff758beb51deb49b5a86",
+  "stmlib_revision": "e3bd7c9cc00e4364166f9905c0509b6ffd0535ec",
+  "juce_revision": "654bdbc7a9db0dae90849b44abe91f339e9f0768",
+  "marbles_files": [
+    {
+      "path": "third_party/marbles/ramp/ramp.h",
+      "upstream_sha256": "14649b9eeed75f9a51f6832a3cb73dd483ab8610f4397159e3aa9836d4db1105",
+      "cobbles_sha256": "14649b9eeed75f9a51f6832a3cb73dd483ab8610f4397159e3aa9836d4db1105"
+    },
+    {
+      "path": "third_party/marbles/ramp/ramp_divider.h",
+      "upstream_sha256": "adb2e739813434d9a3e575b802bb517369410fa4399f86706701a3b1f842b7e1",
+      "cobbles_sha256": "874f691102cc9a22d7ef9e3dfec36498e7f5a12ce9ec3a945042d857564f2df8"
+    },
+    {
+      "path": "third_party/marbles/ramp/ramp_extractor.cc",
+      "upstream_sha256": "641e3e73201ff1e4082bafc41bdfcf94abb30eda7fef01c958cc93a7e60454b7",
+      "cobbles_sha256": "6be818bcc838f0501f56df21a62960cb513636226489b043fa48f1a327f77fcd"
+    },
+    {
+      "path": "third_party/marbles/ramp/ramp_extractor.h",
+      "upstream_sha256": "84eb158bdb83e789a80edb7366687e26d55b83296a5f6cd65ebc7db858dd2c53",
+      "cobbles_sha256": "2f6b648b2aa0c96e69729862659dc536f9d9ab3c6b8ccd50f169cd4c3de1228d"
+    },
+    {
+      "path": "third_party/marbles/ramp/ramp_generator.h",
+      "upstream_sha256": "b25bfe0743fcd422fd14aa5fe5756fec6e173e1c04e9c7000d89afa7b6dc4a55",
+      "cobbles_sha256": "b2cd84d58fd18cd0de08166e0b584d3b3e903590a5f6e4c7a4b5b53adaabff60"
+    },
+    {
+      "path": "third_party/marbles/ramp/slave_ramp.h",
+      "upstream_sha256": "e8975a367bbeaaf3fd3e644d428c8337aa09e62eba8224cde4cc14d4c4c10ddd",
+      "cobbles_sha256": "c3b498bc67cc768bc2473ae7f449217e70f4d04f27d060aebb5354f5260ede03"
+    },
+    {
+      "path": "third_party/marbles/random/discrete_distribution_quantizer.cc",
+      "upstream_sha256": "385dc124c8e7999c9e911bf312bdd1a1dcd89cbb5d787f3d14a169c7eeeda9e8",
+      "cobbles_sha256": "385dc124c8e7999c9e911bf312bdd1a1dcd89cbb5d787f3d14a169c7eeeda9e8"
+    },
+    {
+      "path": "third_party/marbles/random/discrete_distribution_quantizer.h",
+      "upstream_sha256": "311df9d8e01ea4c5abd537a17a85420b994d3e091f49e271fe55f3123e310657",
+      "cobbles_sha256": "311df9d8e01ea4c5abd537a17a85420b994d3e091f49e271fe55f3123e310657"
+    },
+    {
+      "path": "third_party/marbles/random/distributions.h",
+      "upstream_sha256": "b2bc8da3d507c584076363872d56c53bac40fdbbb4ac729e418912acc1bd1173",
+      "cobbles_sha256": "6b26488812e56a9bf57ab7d76fc24a54bb4938dd5ea1087ad8b48e9586b3de3b"
+    },
+    {
+      "path": "third_party/marbles/random/lag_processor.cc",
+      "upstream_sha256": "b4f0facdf2a76f1097b7141c67f3d10bf12091c4e11a61ca12ecb2e1b0c33177",
+      "cobbles_sha256": "d24291360832c17898d53c339609452b760edc6f7dfb1a5879aac31b9e9a5e45"
+    },
+    {
+      "path": "third_party/marbles/random/lag_processor.h",
+      "upstream_sha256": "7afd708761f67a6258fdec5b9564a0f0770c3c8e49c807767c72a56b4e51ef96",
+      "cobbles_sha256": "f3def02ab2af228a217efce6a814968f51a291121f5f31f74642b78eb1414e98"
+    },
+    {
+      "path": "third_party/marbles/random/output_channel.cc",
+      "upstream_sha256": "9de92f55030d59da41f3591645d1f9307e6c1ec0fda7e31a2177f8e2cce535a4",
+      "cobbles_sha256": "9de92f55030d59da41f3591645d1f9307e6c1ec0fda7e31a2177f8e2cce535a4"
+    },
+    {
+      "path": "third_party/marbles/random/output_channel.h",
+      "upstream_sha256": "d007cd150c451a26e1efcd53f807d50c6e234c155e79827edc0a7586db1f40be",
+      "cobbles_sha256": "3a63d7dd4e1b940239b83abe79bf6d51c455aad20ca9af05cef4e33631552744"
+    },
+    {
+      "path": "third_party/marbles/random/quantizer.cc",
+      "upstream_sha256": "8bd64efb272706184f55823fc8b27ca05940c2b484eeb31e1c0e843dde4e1e76",
+      "cobbles_sha256": "8bd64efb272706184f55823fc8b27ca05940c2b484eeb31e1c0e843dde4e1e76"
+    },
+    {
+      "path": "third_party/marbles/random/quantizer.h",
+      "upstream_sha256": "cb4f9adfd0ff5da7723a82673b1cba488b63fdc3b57856d51ba5b4d261ef912b",
+      "cobbles_sha256": "201c9ba57d1094a55f7bf73687c7121b39d94a32b696385443212fdd5d7575c7"
+    },
+    {
+      "path": "third_party/marbles/random/random_generator.h",
+      "upstream_sha256": "5f6c3977fdaaef5aefb11dd644b621829014ac4cd5eeda35a7b677175e4a543d",
+      "cobbles_sha256": "04a209cb51983652fa5b53115cc3ebaa6eabe1bff7091568a2e002045afffe49"
+    },
+    {
+      "path": "third_party/marbles/random/random_sequence.h",
+      "upstream_sha256": "3fbf59649d3cd8ebad3bfa4120d29afffd8ca5f7c13e4ce05bafadfb7c49d55c",
+      "cobbles_sha256": "97a0634b39ebce455a64c39d47fbf593a491cdba6a5092f28b21a68c99b14d8e"
+    },
+    {
+      "path": "third_party/marbles/random/random_stream.h",
+      "upstream_sha256": "9b30ef41d9b5877c1fb3eaa46ef53cca904291eeb133ae05f6ef13d5b35e3f61",
+      "cobbles_sha256": "ed78fb9ac748e59a35c8a426f25edba6cba7847ae68c53e57fc5f96fcddf87ac"
+    },
+    {
+      "path": "third_party/marbles/random/t_generator.cc",
+      "upstream_sha256": "997e3a6872601f8894b0995cb282c692dd637f83f7cef360f342158d52e8d60a",
+      "cobbles_sha256": "84da1b2ae3e33c1b2910f656a7df91c597d5c6bed3fd47991936ff8f79f570cc"
+    },
+    {
+      "path": "third_party/marbles/random/t_generator.h",
+      "upstream_sha256": "f0351107105e565c6891725b349644178eae5cf663b66f7eb94817ef3a170a49",
+      "cobbles_sha256": "dadd17f25141ac5c65adc8aa6093b963648f058265cd11d8e9fc089f1fdbea1c"
+    },
+    {
+      "path": "third_party/marbles/random/x_y_generator.cc",
+      "upstream_sha256": "92b81a1cc2792a869b61548fea6575eeba374885d7abd3bfce04812966348924",
+      "cobbles_sha256": "92b81a1cc2792a869b61548fea6575eeba374885d7abd3bfce04812966348924"
+    },
+    {
+      "path": "third_party/marbles/random/x_y_generator.h",
+      "upstream_sha256": "ff8025e808023e80ec55d88a69ada48f974d06626083b37063d16d10f7647974",
+      "cobbles_sha256": "df6feae795513eddf9df0a02a0a8f683be17190f8bcb64ea1ac5934296b66312"
+    },
+    {
+      "path": "third_party/marbles/resources.cc",
+      "upstream_sha256": "a0505384886dccc07bdd03c929fb80464278a306da45074425b120e71438b759",
+      "cobbles_sha256": "a0505384886dccc07bdd03c929fb80464278a306da45074425b120e71438b759"
+    },
+    {
+      "path": "third_party/marbles/resources.h",
+      "upstream_sha256": "114f6d0be1b1860105d36ad3d21e205a1966482d8172c6ea84c899f46592e225",
+      "cobbles_sha256": "114f6d0be1b1860105d36ad3d21e205a1966482d8172c6ea84c899f46592e225"
+    },
+    {
+      "path": "third_party/marbles/scale_recorder.h",
+      "upstream_sha256": "61c2810c49877bc3cab7af63ffe28aa60f0a9a4fdaee953b14ef9f9a307b399e",
+      "cobbles_sha256": "61c2810c49877bc3cab7af63ffe28aa60f0a9a4fdaee953b14ef9f9a307b399e"
+    }
+  ]
+}
