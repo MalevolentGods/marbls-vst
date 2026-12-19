@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: Preserve pinned bytes
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -33,7 +33,7 @@ jobs:
           cmake --build --preset windows-x64 || exit /b 1
           ctest --preset windows-x64 || exit /b 1
           python scripts/windows-release.py package "%GITHUB_REF_NAME%" || exit /b 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MARBLS-Windows-${{ github.ref_name }}
           path: dist/windows/*
@@ -46,11 +46,11 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Validate tag and install pinned CMake
@@ -76,7 +76,7 @@ jobs:
           test -x "$plugin/Contents/MacOS/MARBLS"
           codesign --verify --deep --strict "$plugin"
           build/release/tests/bundle_smoke_tests "$plugin"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MARBLS-macOS-arm64-${{ github.ref_name }}
           path: dist/macos/*
@@ -89,15 +89,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: MARBLS-Windows-${{ github.ref_name }}
           path: dist/release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: MARBLS-macOS-arm64-${{ github.ref_name }}
           path: dist/release
