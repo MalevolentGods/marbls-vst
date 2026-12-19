@@ -32,11 +32,59 @@ started some changes early, while treating all such changes as steps lost
 interpolation between boundaries. Explicit curves and block-end points use
 the existing VST3 interpolation. Other hosts keep the generic behavior.
 
-This verifies two specific native runs against the older Mac kit. No implicit
-discovery of an unknown project root is claimed. The editor chooser and
-folder drag path, additional rates and block sizes, matched host releases,
-reverse transfer, ten native passes per direction, listening, sustained
-timing and StatePathProbe remain separate qualification work.
+## Additional Zeus qualification on 44ea49d
+
+Windows Live 12.4.17 ran ten consecutive Repeatable exports of each saved
+Windows return Set. Test copies changed only the stored editor position before
+export. The device was at 44.1 kHz with 4096 output frames. Each pass used
+the 16-bar export settings above. **All 70 files matched the Mac 12.2.7 PCM
+exactly**, including the automated WAV drums. These were repeated renders
+within one load per Set. They do not establish automatic transfer, matching
+host versions, ten independent reloads or the reverse direction.
+
+| Windows check | Observation |
+| --- | --- |
+| Freeze | At 48 kHz, frozen and unfrozen 16-bar control exports both matched the Mac control exactly. Real-time parity remains open. |
+| Rate changes | With the unfrozen Set open, playback produced signal after switching to 96 kHz and back to 44.1 kHz. Original 8192 input and 4096 output frames restored. |
+| Native editor | Capture, change Rate from 0 to 30, then Reset restored 0 in Live and MARBLS. Imported a four-second stereo FLAC through Import, captured again, saved and reopened. Signal preceded editor interaction. The editor showed the file, 16 slices and an available capture. |
+| Cross-drive recovery | Opened an unmodified copy of the Mac Six Formats Set on D: after explicitly selecting that project. All six meters showed signal before opening any editor. All six exports matched the Mac PCM exactly. The preference was cleared. |
+| Project media | In separate loads, removing WAV A or substituting WAV B silenced only WAV A. Restoring the original restored all six tracks. Six reopened Windows-origin stems matched the initial exports exactly. |
+| Host controls | Device Activator muted and restored one instance. The 16-bar loop wrapped. Two Fresh exports differed. MIDI note 38 at beat offset 2 gave first nonzero audio at frame 48001 at 48 kHz. |
+| StatePathProbe | Save, restore after moving and Save As provided no project path. The temporary probe was removed. Live Collect All and Save left all six external inputs outside the project. Use MARBLS collection. |
+
+### Library relocation
+
+A helper using the candidate import service saved settings and complete
+presets, confirmed replacement of the complete preset and loaded it into
+a second instance. The original library was made unavailable. Live loaded
+a prepared Set with the nested WAV, the complete preset and four collected
+controls. The disposable library preference was set outside the editor.
+
+- Disconnected or configured folder unavailable, both library tracks were
+  silent and the four collected tracks played. Folder renaming simulated
+  unavailability. No physical drive was disconnected.
+- A wrong WAV at the expected location and the correct same-named WAV
+  elsewhere left the direct track silent. The intact complete preset played.
+- With the relocated library, both 16-bar exports matched the Windows WAV A
+  reference exactly. After native Save As, restoring the unavailable folder
+  and reopening brought back both tracks. The test preference was cleared.
+
+### Reverse kit and open work
+
+Use the separate MARBLS-Zeus-to-Mac-v2.zip and follow its README. Verify
+SHA256SUMS before copying projects. It includes the Git bundle for 44ea49d,
+the fresh Windows replay, Windows-origin and return Sets, a separate test
+library and Library Recall.als, plus export hashes and comparisons. Keep the
+older Mac reference kit intact. Use matching Live 12.4.17 for qualification.
+
+The Windows editor border drag left the dimensions unchanged. Automation
+lost the floating menus before confirming preset actions or project recovery.
+Verify resize, display scaling, folder selection and drop, editor preset
+save/load/overwrite, Live VST3 preset and Rack recall manually. Independent
+listening, full musical decision and event timing evidence, and matched
+two-way runs remain open. Realtek MME/DirectX clamped 128 to 256 output
+frames. The one- and four-instance 30-minute tests still need 48 kHz at
+128 frames and complete callback records. No release verdict is implied.
 
 ## Original build and replay baseline
 
@@ -166,12 +214,12 @@ The pinned VST3 SDK describes an optional preset file path in
 `pluginterfaces/vst/ivstattributes.h` and `vstpresetkeys.h`. The Mac probe saw
 no stream attributes in Live. Host identity, track metadata and transport data
 provide no reliable Set root in these interfaces. Live's own Collect All and Save
-also left the external WAV outside the project. Repeat the probe on Zeus before
-assuming the host supplies any path. Do not infer a root from the working directory
+also left the external WAV outside the project. The Windows probe also
+received no project path. Do not infer a root from the working directory
 or a matching project name. MARBLS collection preserves the samples, but a moved
 Set can still need explicit folder selection.
 
-## Optional library checks on the next build
+## Library checks on the Mac
 
 The original reference ZIP predates library integration. Keep those Sets as
 project-only controls. Use a fresh, disposable library on each OS to test the

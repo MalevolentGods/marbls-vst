@@ -37,8 +37,9 @@ Collect older compressed audio references again on the source machine with this
 build. It writes the loaded samples as lossless WAV, keeping the original recording
 intact. Ordinary saves can still reference external files.
 
-Live 12.2.7 on Mac left a WAV known only to MARBLS external during **Collect All and Save**.
-The diagnostic VST3 received no project path on save or reopen. A moved project may open
+Live 12.2.7 on Mac and 12.4.17 on Windows left MARBLS-only external files
+outside the project during **Collect All and Save**. On both systems the
+diagnostic VST3 received no project path on save or reopen. A moved project may open
 with a missing sample. Windows can use one explicitly selected fallback project
 for all instances. Before opening a transferred Set, run this from the repository
 in PowerShell, substituting the copied folder containing `Samples\MARBLS`.
