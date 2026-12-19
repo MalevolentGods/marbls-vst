@@ -1,4 +1,4 @@
-name: Windows VST3 release
+name: Windows and macOS VST3 release
 on:
   push:
     tags:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  windows:
     if: github.event.deleted == false
     runs-on: windows-2022
     steps:
@@ -40,8 +40,51 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  macos:
+    if: github.event.deleted == false
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate tag and install pinned CMake
+        run: |
+          python3 scripts/windows-release.py check "$GITHUB_REF_NAME"
+          python3 -m pip install --only-binary=:all: cmake==3.27.6
+      - name: Build and test Apple Silicon Release
+        run: |
+          # The local preset selects standalone Command Line Tools. Use the
+          # hosted Xcode SDK with the same compiler and SDK checks in Apple.cmake.
+          cmake -S . -B build/release -G "Unix Makefiles" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0
+          cmake --build build/release --parallel 4 --target bundle_smoke_tests \
+            platform_replay_tests platform_state_tests platform_transfer_tests
+          ctest --test-dir build/release --output-on-failure --no-tests=error \
+            -R '^(windows_release_tooling|bundle_smoke_tests|platform_replay_tests|platform_state_tests|platform_transfer_tests|collected_m4a_transfer)$'
+      - name: Package and verify extracted VST3
+        run: |
+          python3 scripts/windows-release.py package-mac "$GITHUB_REF_NAME"
+          ditto -x -k "dist/macos/MARBLS-macOS-arm64-$GITHUB_REF_NAME.zip" "$RUNNER_TEMP/unpacked"
+          plugin="$RUNNER_TEMP/unpacked/MARBLS.vst3"
+          test -x "$plugin/Contents/MacOS/MARBLS"
+          codesign --verify --deep --strict "$plugin"
+          build/release/tests/bundle_smoke_tests "$plugin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MARBLS-macOS-arm64-${{ github.ref_name }}
+          path: dist/macos/*
+          if-no-files-found: error
+          compression-level: 0
+
   release:
-    needs: build
+    needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,7 +96,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MARBLS-Windows-${{ github.ref_name }}
-          path: dist/windows
+          path: dist/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: MARBLS-macOS-arm64-${{ github.ref_name }}
+          path: dist/release
       - name: Attach files to a draft and publish final versions
         env:
           GH_TOKEN: ${{ github.token }}

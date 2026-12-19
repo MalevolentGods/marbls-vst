@@ -17,6 +17,14 @@ process-local `DEVELOPER_DIR`. It does not change `xcode-select` system-wide.
 The subsequently installed Xcode 27.2 uses a different compiler build/SDK and
 does not silently replace these pins. A pin mismatch fails configuration.
 
+The [tag workflow](WINDOWS.md#release-from-a-tag) selects Xcode 26.5 on
+the hosted macOS 26 arm64 runner. It configures Release explicitly because
+the local preset selects standalone Command Line Tools. The same compiler,
+SDK, Make and CMake checks apply. CI runs release tooling, replay, state,
+transfer, collected M4A and bundle smoke tests using tracked inputs. It
+extracts the ZIP, checks the signature and loads the packaged VST3 again.
+Full local qualification with generated fixtures and Live remains separate.
+
 All runtime dependencies are vendored with per-file hashes in
 [source-manifest.json](source-manifest.json). Configuration verifies the complete
 inventory. There are no network downloads during configure/build/runtime.

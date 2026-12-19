@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Validate, package and publish a tag-built Windows x64 instrument."""
+"""Validate, package and publish tag-built Windows x64 and macOS arm64 instruments."""
 import argparse
 import gzip
 import hashlib
@@ -15,6 +15,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT/"build/windows-x64"
 BINARY = "MARBLS.vst3/Contents/x86_64-win/MARBLS.vst3"
+MAC_BUILD = ROOT/"build/release"
+MAC_BINARY = "MARBLS.vst3/Contents/MacOS/MARBLS"
+MAC_FILES = (MAC_BINARY, "MARBLS.vst3/Contents/Info.plist", "MARBLS.vst3/Contents/PkgInfo",
+             "MARBLS.vst3/Contents/_CodeSignature/CodeResources")
 NUMBER = r"(?:0|[1-9][0-9]*)"
 
 
@@ -42,6 +46,11 @@ def names(tag):
     parse(tag)
     return [f"MARBLS-Windows-{tag}.zip", f"MARBLS-Source-{tag}.tar.gz",
             f"MARBLS-Build-{tag}.json", f"MARBLS-SHA256-{tag}.txt"]
+
+
+def mac_names(tag):
+    parse(tag)
+    return [f"MARBLS-macOS-arm64-{tag}.zip", f"MARBLS-Build-macOS-arm64-{tag}.json"]
 
 
 def digest(path):
@@ -78,13 +87,18 @@ def sources(path):
                 archive.addfile(info, stream)
 
 
-def package(tag, out):
+def checked_commit(tag):
     validate(tag)
     commit = command("git", "rev-parse", "HEAD")
     if commit != command("git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"):
         raise ValueError("Tag does not identify this build")
     if command("git", "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("Build from a clean tagged checkout")
+    return commit
+
+
+def package(tag, out):
+    commit = checked_commit(tag)
     binary = BUILD/BINARY
     data = binary.read_bytes()
     offset = int.from_bytes(data[60:64], "little")
@@ -93,21 +107,7 @@ def package(tag, out):
     out.mkdir(parents=True, exist_ok=False)
     bundle, source, manifest, sums = [out/n for n in names(tag)]
     sources(source)
-    with zipfile.ZipFile(bundle, "x", zipfile.ZIP_DEFLATED) as archive:
-        def add(name, contents):
-            entry = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
-            entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, contents, compress_type=zipfile.ZIP_DEFLATED)
-
-        add(BINARY, data)
-        add("LICENSE", (ROOT/"LICENSE").read_bytes())
-        add("README.md", (ROOT/"docs/WINDOWS.md").read_bytes())
-        for path in sorted((ROOT/"licenses").rglob("*")):
-            if path.is_file():
-                add(path.relative_to(ROOT).as_posix(), path.read_bytes())
-    with zipfile.ZipFile(bundle) as archive:
-        if archive.testzip() or archive.read(BINARY) != data or not {"LICENSE", "licenses/THIRD_PARTY_NOTICES.md"} <= set(archive.namelist()):
-            raise ValueError("ZIP verification failed")
+    write_bundle(bundle, BUILD, (BINARY,), "WINDOWS.md")
     record = dict(tag=tag, commit=commit, platform="Windows 11 x64", module=BINARY,
                   module_sha256=digest(binary), dependencies_sha256=digest(ROOT/"docs/source-manifest.json"),
                   source_sha256=digest(source), package_sha256=digest(bundle),
@@ -118,9 +118,62 @@ def package(tag, out):
                     encoding="ascii", newline="\n")
 
 
+def write_bundle(bundle, build, files, guide):
+    with zipfile.ZipFile(bundle, "x", zipfile.ZIP_DEFLATED) as archive:
+        def add(name, contents, mode=0o100644):
+            entry = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = mode << 16
+            archive.writestr(entry, contents, compress_type=zipfile.ZIP_DEFLATED)
+
+        for name in files:
+            add(name, (build/name).read_bytes(), 0o100755 if name == MAC_BINARY else 0o100644)
+        add("LICENSE", (ROOT/"LICENSE").read_bytes())
+        add("README.md", (ROOT/"docs"/guide).read_bytes())
+        for path in sorted((ROOT/"licenses").rglob("*")):
+            if path.is_file():
+                add(path.relative_to(ROOT).as_posix(), path.read_bytes())
+    with zipfile.ZipFile(bundle) as archive:
+        if (archive.testzip() or any(archive.read(n) != (build/n).read_bytes() for n in files)
+                or not {"LICENSE", "licenses/THIRD_PARTY_NOTICES.md"} <= set(archive.namelist())):
+            raise ValueError("ZIP verification failed")
+
+
+def package_mac(tag, out):
+    commit = checked_commit(tag)
+    plugin = MAC_BUILD/"MARBLS.vst3"
+    binary = MAC_BUILD/MAC_BINARY
+    if command("lipo", "-archs", binary) != "arm64":
+        raise ValueError("Expected a native arm64 module")
+    command("codesign", "--verify", "--deep", "--strict", plugin)
+    entries = list(plugin.rglob("*"))
+    if any(p.is_symlink() for p in entries) or {
+            p.relative_to(MAC_BUILD).as_posix() for p in entries if p.is_file()} != set(MAC_FILES):
+        raise ValueError("Unexpected macOS bundle contents")
+    out.mkdir(parents=True, exist_ok=False)
+    bundle, manifest = [out/name for name in mac_names(tag)]
+    write_bundle(bundle, MAC_BUILD, MAC_FILES, "MACOS.md")
+    record = dict(tag=tag, commit=commit, platform="macOS arm64", module=MAC_BINARY,
+                  module_sha256=digest(binary), dependencies_sha256=digest(ROOT/"docs/source-manifest.json"),
+                  package_sha256=digest(bundle), compiler=command("xcrun", "clang++", "--version"),
+                  sdk=command("xcrun", "--show-sdk-build-version"), cmake=command("cmake", "--version").splitlines()[0])
+    manifest.write_text(json.dumps(record, indent=2)+"\n", encoding="utf8", newline="\n")
+
+
+def verify_package(tag, commit, bundle, manifest, module):
+    record = json.loads(manifest.read_text(encoding="utf8"))
+    if (record["tag"] != tag or record["commit"] != commit or record["module"] != module
+            or record["package_sha256"] != digest(bundle)):
+        raise ValueError("Release artifact does not match the checkout or manifest")
+    with zipfile.ZipFile(bundle) as archive:
+        if hashlib.sha256(archive.read(module)).hexdigest() != record["module_sha256"]:
+            raise ValueError("Module digest mismatch")
+    return record
+
+
 def publish(tag, out, listing, create, finalize):
     _, pre = parse(tag)
-    paths = [out/name for name in names(tag)]
+    paths = [out/name for name in names(tag) + mac_names(tag)]
     expected = {p.name: "sha256:"+digest(p) for p in paths}
     matches = [r for r in listing() if r["tag_name"] == tag]
     if not matches:
@@ -139,10 +192,15 @@ def publish(tag, out, listing, create, finalize):
 
 
 def github(tag, out):
-    validate(tag)
-    manifest = json.loads((out/names(tag)[2]).read_text(encoding="utf8"))
-    if manifest["tag"] != tag or manifest["commit"] != command("git", "rev-parse", "HEAD"):
-        raise ValueError("Release artifact does not match the checkout")
+    commit = checked_commit(tag)
+    windows, source, manifest, sums = [out/name for name in names(tag)]
+    mac, mac_manifest = [out/name for name in mac_names(tag)]
+    record = verify_package(tag, commit, windows, manifest, BINARY)
+    verify_package(tag, commit, mac, mac_manifest, MAC_BINARY)
+    if digest(source) != record["source_sha256"]:
+        raise ValueError("Source archive digest mismatch")
+    sums.write_text("".join(f"{digest(p)}  {p.name}\n" for p in (windows, source, manifest, mac, mac_manifest)),
+                    encoding="ascii", newline="\n")
     base = "repos/{owner}/{repo}/releases"
 
     def listing():
@@ -151,7 +209,7 @@ def github(tag, out):
 
     def create(version, pre, paths):
         command("gh", "release", "create", version, "--verify-tag", "--draft",
-                "--title", "MARBLS "+version, "--notes", "Windows 11 x64 VST3 for Live 12.",
+                "--title", "MARBLS "+version, "--notes", "VST3 for Windows 11 x64 and macOS 26+ Apple Silicon (ad hoc signed, not notarized).",
                 *(["--prerelease"] if pre else []), *paths)
 
     def finalize(identifier):
@@ -164,9 +222,13 @@ def github(tag, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=("check", "package", "publish"))
+    parser.add_argument("step", choices=("check", "package", "package-mac", "publish"))
     parser.add_argument("tag")
     args = parser.parse_args()
     validate(args.tag)
-    if args.step != "check":
-        (package if args.step == "package" else github)(args.tag, ROOT/"dist/windows")
+    if args.step == "package":
+        package(args.tag, ROOT/"dist/windows")
+    elif args.step == "package-mac":
+        package_mac(args.tag, ROOT/"dist/macos")
+    elif args.step == "publish":
+        github(args.tag, ROOT/"dist/release")
