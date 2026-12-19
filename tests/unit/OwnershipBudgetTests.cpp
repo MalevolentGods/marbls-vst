@@ -1,5 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "AssetFixture.h"
+#ifdef __APPLE__
+#include "plugin/PcmResidency.h"
+namespace {
+struct TestPages {
+    static constexpr std::size_t size(){return 16384;}
+    static inline unsigned calls{},unlocks{},failAt{};
+    static inline bool aligned=true;
+    static bool lock(const void* p,std::size_t bytes){
+        aligned &= std::uintptr_t(p)%size()==0 && bytes%size()==0 && bytes>0;
+        return ++calls!=failAt;
+    }
+    static void unlock(const void*,std::size_t){++unlocks;}
+};
+}
+#endif
 #include "state/SnapshotBroker.h"
 #include "TestHarness.h"
 #include <thread>
@@ -15,6 +30,30 @@ template<std::size_t N> void queueBoundary() {
 }
 int main() {
     int result=0;
+#ifdef __APPLE__
+    result |= test::run("PCM residency is bounded, rolls back a refused plane and releases on retirement", [] {
+        sample::Pcm pcm=sample::IntegerPlanes{};
+        auto& planes=std::get<sample::IntegerPlanes>(pcm);
+        using Reservation=plugin::PcmResidency<TestPages>;
+        Reservation pages;
+        planes[0].resize(10);
+        REQUIRE(!pages.acquire(pcm) && !TestPages::calls);
+        for(auto& plane:planes)plane.resize(2*test::MiB);
+        TestPages::failAt=2;
+        REQUIRE(!pages.acquire(pcm) && TestPages::calls==2 && TestPages::unlocks==1);
+        {
+            std::array<Reservation,4> full;
+            for(auto& slot:full)REQUIRE(slot.acquire(pcm));
+            REQUIRE(!pages.acquire(pcm) && TestPages::calls==10);
+            full[0].release();
+            REQUIRE(pages.acquire(pcm) && !pages.acquire(pcm));
+        }
+        pages.release();
+        REQUIRE(TestPages::aligned && TestPages::unlocks==11);
+        planes[0].resize(3*test::MiB);
+        REQUIRE(!pages.acquire(pcm) && TestPages::calls==12);
+    });
+#endif
     result |= test::run("two generations leases and ABA", [] {
         plugin::InstanceServices service(8*test::MiB);REQUIRE(service.bindWorker());
         auto a=service.prepare(4,4096,test::smallAsset,nullptr);REQUIRE(a);

@@ -7,6 +7,7 @@ class OutputStage {
 public:
     static constexpr double ceiling=0.8912509381337456;
     bool prepare(unsigned) noexcept;
+    void advanceSilence(unsigned frames) noexcept {gain.advance(frames);}
     bool setGainDb(double db) noexcept;
     std::array<double,2> process64(std::array<double,2>) noexcept;
     std::array<float,2> process32(std::array<double,2>) noexcept;

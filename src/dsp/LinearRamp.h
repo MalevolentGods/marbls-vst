@@ -11,9 +11,11 @@ struct LinearRamp {
         if(!length){reset(value);return;}
         origin=current;target=value;frame=0;frames=length;
     }
-    double next() noexcept {
-        if(frame<frames){++frame;current=frame==frames?target:origin+(target-origin)*(double(frame)/frames);}
-        return current;
+    void advance(unsigned count) noexcept {
+        if(frame>=frames || !count)return;
+        frame=count>=frames-frame?frames:frame+count;
+        current=frame==frames?target:origin+(target-origin)*(double(frame)/frames);
     }
+    double next() noexcept {advance(1);return current;}
 };
 }

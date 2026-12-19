@@ -31,6 +31,9 @@ public:
     END_DEFINE_INTERFACES(Steinberg::Vst::AudioEffect)
     REFCOUNT_METHODS(Steinberg::Vst::AudioEffect)
 private:
+#ifdef __APPLE__
+    std::shared_ptr<void> pendingDocument;
+#endif
     sample::ImportOptions importOptions;
     std::shared_ptr<PluginSession> shared;
     std::unique_ptr<SessionRegistration> registration;

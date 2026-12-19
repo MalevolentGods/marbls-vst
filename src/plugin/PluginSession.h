@@ -18,6 +18,7 @@ public:
     std::uint64_t requestImport(std::string_view);
     std::uint64_t requestRelink(std::string_view);
     std::uint64_t requestMedia(sample::MediaOperation,std::string_view);
+    bool recoverProject(std::uint64_t restoreRequest,std::string_view root);
     bool confirmOverwrite(std::uint64_t,bool);
     bool cancelImport(std::uint64_t) noexcept;
     sample::ImportTelemetry importStatus() const;

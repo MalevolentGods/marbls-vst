@@ -8,6 +8,8 @@ using namespace Steinberg;
 using namespace Steinberg::Vst;
 
 namespace {
+constexpr double pitches[]{-12.,0.,12.};
+constexpr unsigned paths=2*std::size(pitches);
 unsigned prepares{},reads{};
 bool valid=true;
 }
@@ -17,11 +19,13 @@ bool valid=true;
 bool dsp::SincReader::prepare(const sample::SampleAsset& asset,std::uint64_t first,
                               std::uint64_t last,bool backward,unsigned rate,double pitch) noexcept {
     const auto* pcm=std::get_if<sample::IntegerPlanes>(&asset.pcm);
+    const auto path=prepares%paths;
     valid &= reads==2*prepares && asset.identity.layout==state::Layout::LeftRight &&
-             asset.identity.rate==48000 && asset.identity.frames==64 &&
-             first==0 && last==64 && !backward && rate==48000 && pitch==-12 && pcm;
+             asset.identity.rate==48000 && asset.identity.frames==128 &&
+             first==0 && last==128 && backward==(path>=std::size(pitches)) &&
+             rate==48000 && pitch==pitches[path%std::size(pitches)] && pcm;
     if(pcm)for(const auto& channel:*pcm)
-        valid &= channel.size()==64 && std::all_of(channel.begin(),channel.end(),[](auto x){return x!=0;});
+        valid &= channel.size()==128 && std::all_of(channel.begin(),channel.end(),[](auto x){return x!=0;});
     ++prepares;
     return true;
 }
@@ -35,7 +39,7 @@ dsp::SincReader::Frames dsp::SincReader::readFour(std::uint64_t index) const noe
 }
 
 int main(){
-    return test::run("only valid off-audio setups exercise both non-silent sinc paths",[]{
+    return test::run("only valid off-audio setups exercise all six non-silent octave and direction paths",[]{
         auto factory=owned(GetPluginFactory());
         test::Vst3Harness host(*factory,test::processorClass());
         auto& processor=host.processor();
@@ -45,13 +49,13 @@ int main(){
         for(unsigned pass=1;pass<=2;++pass){
             setup.sampleRate=pass==1?48000:96000;
             REQUIRE(processor.setupProcessing(setup)==kResultOk);
-            REQUIRE(prepares==pass && reads==2*pass && valid);
+            REQUIRE(prepares==paths*pass && reads==2*paths*pass && valid);
             REQUIRE(host.component().setActive(true)==kResultOk);
             REQUIRE(processor.setProcessing(true)==kResultOk);
             REQUIRE(processor.setupProcessing(setup)==kInvalidArgument);
             REQUIRE(processor.setProcessing(false)==kResultOk);
             REQUIRE(host.component().setActive(false)==kResultOk);
-            REQUIRE(prepares==pass && reads==2*pass);
+            REQUIRE(prepares==paths*pass && reads==2*paths*pass);
         }
         host.prepare(48000,128,kSample32);
         auto transport=test::context(0);
@@ -59,6 +63,6 @@ int main(){
         REQUIRE(host.process(128)==kResultOk);
         REQUIRE(test::energy(host,128)==0);
         host.stop();
-        REQUIRE(prepares==3 && reads==6 && valid);
+        REQUIRE(prepares==3*paths && reads==6*paths && valid);
     });
 }

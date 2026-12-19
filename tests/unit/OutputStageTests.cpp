@@ -3,6 +3,17 @@
 #include <limits>
 using namespace marbls;
 int main(){int failures=0;
+    failures+=test::run("silent blocks advance gain exactly through ramps and retargets",[]{
+        dsp::OutputStage reference,fast;
+        REQUIRE(reference.prepare(48000) && fast.prepare(48000));
+        for(unsigned frames:{0u,1u,128u,239u,240u,1024u}){
+            double db=frames%2?-37.:0.;
+            REQUIRE(reference.setGainDb(db) && fast.setGainDb(db));
+            for(unsigned i=0;i<frames;++i)reference.process64({});
+            fast.advanceSilence(frames);
+            REQUIRE(reference.process64({.4,-.8})==fast.process64({.4,-.8}));
+        }
+    });
     failures+=test::run("default minus twelve dB and specified memoryless transfer",[]{
         dsp::OutputStage stage;auto gain=std::pow(10.,-12./20),c=dsp::OutputStage::ceiling;
         for(double x:{-2.,-.5,0.,.1,1.,100.}){auto y=stage.process64({x,-x});REQUIRE(std::abs(y[0]-c*std::tanh(x*gain/c))<1e-14);REQUIRE(y[1]==-y[0]);}

@@ -513,6 +513,14 @@ bool StateCoordinator::refresh() {
     std::lock_guard ownership(owner->mutex);auto* impl=owner->slots[owner->desired].get();
     std::lock_guard lock(impl->coordinator);return impl->refreshLocked();
 }
+bool StateCoordinator::refreshPending() {
+    std::lock_guard ownership(owner->mutex);auto* impl=owner->slots[owner->desired].get();
+    std::lock_guard lock(impl->coordinator);
+    // Completed snapshots coalesce on the producer. Saves and edits always
+    // consume the latest one themselves. Only outstanding revisions need
+    // eager reconciliation, including Reset outside the ordinary journal.
+    return impl->accepted!=impl->completed && impl->refreshLocked();
+}
 bool StateCoordinator::saveValues(PatchState& destination) {
     std::lock_guard ownership(owner->mutex);auto* impl=owner->slots[owner->desired].get();
     std::lock_guard lock(impl->coordinator);impl->refreshLocked();return impl->exportValues(destination);

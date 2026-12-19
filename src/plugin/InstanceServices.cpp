@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "InstanceServices.h"
+#ifdef __APPLE__
+#include "PcmResidency.h"
+#endif
 #include <atomic>
 #include <cmath>
 #include <limits>
@@ -47,6 +50,9 @@ struct InstanceServices::Impl {
     struct Slot {
         std::atomic<std::uint64_t> ownership{0}, retiredAck{0};
         std::unique_ptr<const sample::SampleAsset> asset;
+#ifdef __APPLE__
+        PcmResidency<> residency;
+#endif
         std::uint64_t reservation=0;
         unsigned leases=0; // Worker-only; audio never touches a reference count.
     };
@@ -93,6 +99,10 @@ std::optional<InstanceServices::Generation> InstanceServices::prepare(
             if(asset && asset->valid() && asset->allocatedBytes()<=total &&
                asset->identity.frames*static_cast<unsigned>(asset->identity.layout)*4<=decoded) {
                 slot.asset=std::move(asset);
+#ifdef __APPLE__
+                // Optional. Denied or oversized requests retain normal playback.
+                slot.residency.acquire(slot.asset->pcm);
+#endif
                 impl->bytes.store(impl->budget.used(),std::memory_order_release);
                 impl->count.fetch_add(1,std::memory_order_relaxed);
                 slot.ownership.store(stamp(handle,Ready),std::memory_order_release);
@@ -131,6 +141,9 @@ unsigned InstanceServices::reclaim() noexcept {
     for(auto& slot:impl->slots) {
         const auto state=slot.ownership.load(std::memory_order_acquire);
         if((state&7)!=Retiring || slot.leases || slot.retiredAck.load(std::memory_order_acquire)<(state>>3)) continue;
+#ifdef __APPLE__
+        slot.residency.release();
+#endif
         slot.asset.reset(); // The sole ordinary reclamation site, worker-only.
         impl->budget.release(slot.reservation);slot.reservation=0;
         impl->count.fetch_sub(1,std::memory_order_relaxed);

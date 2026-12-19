@@ -180,6 +180,10 @@ target_include_directories(marbls_dsp PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(marbls_dsp PUBLIC marbls_values)
 
 add_library(marbls_plugin STATIC src/plugin/PluginSession.cpp src/plugin/SessionMessage.cpp src/plugin/AutomationTimeline.cpp src/plugin/MidiInput.cpp src/plugin/Vst3Processor.cpp src/plugin/Vst3Controller.cpp src/plugin/PluginFactory.cpp)
+if(APPLE)
+  target_sources(marbls_plugin PRIVATE src/plugin/LiveProject.mm)
+  set_source_files_properties(src/plugin/LiveProject.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 target_include_directories(marbls_plugin PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(marbls_plugin PUBLIC marbls_vst3 marbls_import marbls_dsp marbls_clock marbls_ui marbls_diagnostics)
 

@@ -98,13 +98,26 @@ separate the reader benchmark from complete SDK calls.
 Regression and performance evidence includes
 zero-tolerance comparisons and the scope of the short native retest.
 
+## Overlapping stereo windows on arm64
+
+The four-frame reader shares converted stereo samples for steps 0.5, 1
+and 2 when all four windows are inside the slice. At half speed an even
+output index starts on an integer source frame. The windows then start
+at offsets 0, 1, 1 and 2 relative to the first window. Each alternate
+window uses a fixed half-phase kernel with its own DC sum. Odd starting
+indices retain the general fractional path. At unity and double speed
+the offsets are 0, 1, 2, 3 and 0, 2, 4, 6 respectively. Every accumulator
+receives taps in the original order. Neither the kernel table nor the
+comparison tolerance changes.
+
 ## First playback
 
 After validating the host configuration, VST3 `setupProcessing` exercises
-both the clipped and interior paths on a private, nonzero 64-frame stereo
-integer asset. The scratch source and reader use 48 kHz and −12 semitones.
-The two `readFour` calls start at output indices 0 and 40. The second group
-starts at source frame 20, so its full kernel fits inside the sample.
+both clipped and interior reads on a private, nonzero 128-frame stereo
+integer asset. The scratch source and reader use 48 kHz at −12, 0 and
++12 semitones, forward and reversed. Each pair of `readFour` calls starts
+at output indices 0 and 40. Even the widest interior group fits within the
+sample. The test reader requires exactly six preparations and twelve reads.
 Setup discards the result and releases the scratch storage before returning.
 No sample is published, no voice or generator advances, and neither
 `setProcessing` nor `process` performs the warm-up. This moves first-use

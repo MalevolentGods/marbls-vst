@@ -87,7 +87,7 @@ int main(){int failures=0;double worstPass=0,worstAlias=0,worstDc=0;std::uint64_
                     else pcm[c].push_back(float(value)/6173);
                 }
             }
-            for(unsigned rate:{375u*511,47999u,48001u,49501u,51001u,52501u,53999u,192000u}){
+            for(unsigned rate:{375u*511,24000u,47999u,48000u,48001u,96000u,49501u,51001u,52501u,53999u,192000u}){
                 const bool sweep=rate==375*511;
                 auto data=asset(rate,pcm,channels);
                 for(bool reverse:{false,true}){
