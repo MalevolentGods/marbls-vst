@@ -8,6 +8,7 @@
 #include <atomic>
 #include <functional>
 using namespace marbls;using namespace Steinberg;using namespace Steinberg::Vst;
+int liveProjectTests(const state::PatchState&,const std::filesystem::path&);
 namespace {
 using Action=ui::MediaAction;namespace fs=std::filesystem;
 void waitFor(const std::function<bool()>& condition){const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(10);
@@ -121,6 +122,35 @@ int main(){juce::ScopedJuceInitialiser_GUI gui;int failures=0;
         test::portable::Rig source;Host h;test::import(h.service,source.original.string());const auto before=h.saved();ui::PluginEditor editor(h.service);
         REQUIRE(choose(editor,Action::Collect,source.original));waitFor([&]{return h.service->importStatus().stage==sample::ImportStage::Failed;});editor.poll();
         REQUIRE(h.saved()==before && !editor.statusText().containsIgnoreCase("save the live set"));REQUIRE(editor.metadataText().containsIgnoreCase("external reference"));
+    });
+    failures+=test::run("late Set location only repairs the same missing project restore",[]{
+        test::portable::Rig source;auto old=source.owned/"project",moved=source.owned/"moved";fs::create_directory(old);
+        state::ProjectCollector collector(source.assets,*source.coordinator);
+        REQUIRE(collector.collect(old.string(),source.generation));
+        auto patch=source.saved();fs::rename(old,moved);
+        REQUIRE(liveProjectTests(patch,moved)==0);
+        using Recovery=plugin::PluginSession::ProjectRecovery;
+        Host h;h.restore(patch);
+        const auto request=h.service->importStatus().request;
+        REQUIRE(h.service->importStatus().availability==sample::MediaAvailability::Missing);
+        REQUIRE(h.service->recoverProject(request+1,moved.string())==Recovery::Rejected);
+        const auto changes=h.service->stateChangeCount();
+        REQUIRE(h.service->recoverProject(request,moved.string())==Recovery::Queued);h.ready();
+        REQUIRE(h.service->stateChangeCount()==changes);
+        REQUIRE(h.service->importStatus().availability==sample::MediaAvailability::Playable);
+        auto saved=h.saved();REQUIRE(saved.sample==patch.sample && saved.captured==patch.captured);
+        REQUIRE(saved.media.rootHint.view()==fs::canonical(moved).string());
+        REQUIRE(h.service->recoverProject(request,moved.string())==Recovery::Rejected);
+        auto path=moved/fs::path(patch.media.location.view());
+        auto bytes=test::portable::read(path);bytes.back()^=std::byte{1};test::portable::write(path,bytes);
+        Host mismatch;mismatch.restore(patch);
+        REQUIRE(mismatch.service->recoverProject(mismatch.service->importStatus().request,moved.string())==Recovery::Queued);
+        waitFor([&]{return mismatch.service->importStatus().stage==sample::ImportStage::Failed;});
+        REQUIRE(mismatch.service->preview().availability==sample::MediaAvailability::Changed);
+        REQUIRE(!mismatch.service->preview().generation && mismatch.saved()==patch);
+        Host changed;changed.restore(saved);
+        REQUIRE(changed.service->importStatus().availability==sample::MediaAvailability::Changed);
+        REQUIRE(changed.service->recoverProject(changed.service->importStatus().request,moved.string())==Recovery::Rejected);
     });
     failures+=test::run("explicit project-folder selection recovers moved project media without replacing capture",[]{
         test::portable::Rig source;auto old=source.owned/"project",moved=source.owned/"moved";fs::create_directory(old);

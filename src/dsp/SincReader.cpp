@@ -39,9 +39,9 @@ template<unsigned Step>
 struct FixedKernel {
     std::array<double,2*kernel::radius*Step> weights{};
     double total{};
-    constexpr FixedKernel() {
+    constexpr explicit FixedKernel(double phase=0) {
         for(int i=0;i<int(weights.size());++i){
-            weights[i]=coefficient(double(int(kernel::radius*Step)-i)/Step);
+            weights[i]=coefficient((double(int(kernel::radius*Step)-i)-phase)/Step);
             total+=weights[i];
         }
     }
@@ -98,6 +98,59 @@ bool allZero(const T* data,unsigned count) noexcept {
     uint32x4_t combined=bits(data+count-4);
     for(unsigned i=4;i<count-4;i+=4)combined|=bits(data+i);
     return !vmaxvq_u32(combined);
+}
+
+// At octave ratios adjacent stereo windows overlap at predictable
+// offsets. Slide widened frames through four independent sums, preserving
+// tap order. The half-step specialization starts on an integer position.
+constexpr FixedKernel<1> halfPhase{.5};
+enum class Speed {Half,Unity,Double};
+
+template<Speed speed,bool Reverse,class T>
+SincReader::Frames octaveStereo(const T* left,const T* right) noexcept {
+    constexpr int sign=Reverse?-1:1;
+    auto sample=[&](int i){
+        if constexpr(std::is_same_v<T,float>)
+            return vcvt_f64_f32(float32x2_t{left[sign*i],right[sign*i]});
+        else
+            return vcvtq_f64_s64(vmovl_s32(int32x2_t{left[sign*i],right[sign*i]}));
+    };
+    constexpr auto& row=fixed<speed==Speed::Double?2:1>;
+    float64x2_t sums[4]{};
+    if constexpr(speed==Speed::Double){
+        auto a=sample(0),b=sample(1),c=sample(2),d=sample(3),e=sample(4),f=sample(5);
+        #pragma clang loop unroll_count(2)
+        for(int tap=0;tap<int(row.weights.size());tap+=2){
+            const auto g=sample(tap+6),h=sample(tap+7);
+            const auto x=vdupq_n_f64(row.weights[tap]),y=vdupq_n_f64(row.weights[tap+1]);
+            sums[0]+=a*x;sums[1]+=c*x;sums[2]+=e*x;sums[3]+=g*x;
+            sums[0]+=b*y;sums[1]+=d*y;sums[2]+=f*y;sums[3]+=h*y;
+            a=c;b=d;c=e;d=f;e=g;f=h;
+        }
+    }else{
+        auto a=sample(0),b=sample(1),c=sample(2);
+        #pragma clang loop unroll_count(4)
+        for(int tap=0;tap<int(row.weights.size());++tap){
+            const auto w=vdupq_n_f64(row.weights[tap]);
+            if constexpr(speed==Speed::Unity){
+                const auto d=sample(tap+3);
+                sums[0]+=a*w;sums[1]+=b*w;sums[2]+=c*w;sums[3]+=d*w;
+                a=b;b=c;c=d;
+            }else{
+                // ceil(position - radius) advances by 0,1,1,2.
+                const auto v=vdupq_n_f64(halfPhase.weights[tap]);
+                sums[0]+=a*w;sums[1]+=b*v;sums[2]+=b*w;sums[3]+=c*v;
+                a=b;b=c;
+                if(tap+1<int(row.weights.size()))c=sample(tap+3);
+            }
+        }
+    }
+    SincReader::Frames frames;
+    for(int i=0;i<4;++i){
+        const double total=speed==Speed::Half && i%2?halfPhase.total:row.total;
+        vst1q_f64(frames[i].data(),sums[i]*(1/total/divisor<T>));
+    }
+    return frames;
 }
 
 // Four independent output frames share the same weights at whole steps.
@@ -276,9 +329,15 @@ SincReader::Frames SincReader::readFour(std::uint64_t n) const noexcept {
             const auto* left=static_cast<const T*>(channels[0]);
             const auto* right=static_cast<const T*>(channels[1]);
             auto start=[&](int index){return Reverse?end-1-index:begin+index;};
+            if constexpr(Stereo)if(plan.step==.5 && n%2==0)
+                return octaveStereo<Speed::Half,Reverse>(left+start(first),right+start(first));
             const auto step=unsigned(plan.step);
             if(step && step<=rows.size() && step==plan.step){
                 const auto offset=start(first);
+                if constexpr(Stereo){
+                    if(step==1)return octaveStereo<Speed::Unity,Reverse>(left+offset,right+offset);
+                    if(step==2)return octaveStereo<Speed::Double,Reverse>(left+offset,right+offset);
+                }
                 return wholeSteps<Reverse,Stereo>(left+offset,Stereo?right+offset:nullptr,step,plan.taps);
             }
             Frames frames;

@@ -62,6 +62,30 @@ int main() {
         REQUIRE(coordinator.saveValues(saved));
         REQUIRE(saved.working.engine==restart && saved.captured.restart==restart);
     });
+    result |= test::run("worker refresh waits for pending revisions while immediate saves see automation", [] {
+        auto block=test::savedPatch();
+        state::StateCoordinator coordinator(block);
+        for(unsigned frame=1;frame<=64;++frame){
+            REQUIRE(plugin::setParameter(block.controls,0x202,-double(frame%60)));
+            REQUIRE(coordinator.publishCompleted(block));
+            REQUIRE(!coordinator.refreshPending());
+        }
+        state::PatchState saved;
+        REQUIRE(coordinator.saveValues(saved) && output(saved)==-4);
+        const auto edit=coordinator.edit(0x202,-30);
+        REQUIRE(edit.status==state::AcceptStatus::Accepted);
+        state::AudioCommand command;
+        REQUIRE(coordinator.takeAudioCommand(command));
+        REQUIRE(coordinator.releaseAudioCommand(command));
+        REQUIRE(plugin::setParameter(block.controls,0x202,-30));
+        block.acceptedRevision=block.completedRevision=block.working.completedRevision=edit.revision;
+        REQUIRE(coordinator.publishCompleted(block));
+        REQUIRE(coordinator.refreshPending());
+        REQUIRE(!coordinator.pendingCount() && coordinator.saveValues(saved));
+        REQUIRE(output(saved)==-30 && saved.completedRevision==edit.revision);
+        REQUIRE(coordinator.publishCompleted(block));
+        REQUIRE(!coordinator.refreshPending());
+    });
     result |= test::run("immediate edit save does not need an audio callback", [] {
         const auto initial=test::savedPatch();state::StateCoordinator coordinator(initial);
         auto accepted=coordinator.edit(0x202,-30);REQUIRE(accepted.status==state::AcceptStatus::Accepted && accepted.revision==8);

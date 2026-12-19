@@ -46,7 +46,7 @@ public:
     ImportService& operator=(const ImportService&)=delete;
     std::uint64_t request(std::string_view path);
     std::uint64_t requestRelink(std::string_view path);
-    std::uint64_t requestProjectFolder(std::string_view explicitRoot);
+    std::uint64_t requestProjectFolder(std::string_view explicitRoot,bool automatic=false);
     std::uint64_t requestMedia(MediaOperation,std::string_view explicitPath);
     bool confirmOverwrite(std::uint64_t request,bool confirmed);
     // Host readiness requests carry the entry timestamp so parsing, validation,

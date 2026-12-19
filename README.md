@@ -245,10 +245,13 @@ For a project you intend to move:
    unavailable sources.
 2. Wait for the collection success message, then **save the Live Set** to retain the
    new reference. Collection affects this instance; repeat it for other instances.
-3. Reopen the saved Set, then move the complete Project folder when needed. If the
-   moved Set shows Missing Sample, choose **Media → Select Project Folder**, select
-   the new root, wait for recovery and save the Set again. The plugin verifies the
-   saved media identity before using that folder.
+3. Move the complete Project folder and reopen the saved Set. In Live on macOS,
+   MARBLS can recover missing collected media from the folder containing the Set
+   once Live supplies its document URL. Wait for recovery before starting playback
+   or export. This works when the Set sits beside the project's `Samples` folder.
+4. If the Set still shows Missing Sample, choose **Media → Select Project Folder**,
+   select the new root, wait for recovery and save the Set again. MARBLS verifies
+   the saved media identity before using the file. A changed file stays silent.
 
 Live 12.2.7 on Mac left a WAV referenced only by MARBLS outside the project
 during **Collect All and Save**. Use the plugin's collection action above.

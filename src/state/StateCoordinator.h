@@ -49,6 +49,7 @@ public:
     Accepted newPattern();
     Accepted auditionIntent(unsigned);
     bool refresh();
+    bool refreshPending();
     bool saveValues(PatchState&);
     EncodedState save(std::span<std::uint8_t>);
     std::uint64_t pendingCount();

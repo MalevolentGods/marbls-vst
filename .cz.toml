@@ -5,3 +5,8 @@ version_scheme = "semver"
 version = "0.1.0"
 update_changelog_on_bump = true
 major_version_zero = true
+version_files = [
+    'CMakeLists.txt:^project\(MARBLS VERSION ',
+    'cmake/PluginInfo.plist.in:<key>CFBundle(ShortVersionString|Version)</key>',
+    'src/plugin/PluginFactory.cpp:^DEF_CLASS\(.*kVstVersionString',
+]

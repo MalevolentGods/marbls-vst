@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "Vst3Processor.h"
 #include "PluginSessionInternal.h"
+#ifdef __APPLE__
+#include "LiveProject.h"
+#endif
 #include "PluginIds.h"
 #include "SessionMessage.h"
 #include "AutomationTimeline.h"
@@ -35,7 +38,7 @@ bool isLive(FUnknown* context){
 // Exercise the clipped and fractional interior paths before the first voice.
 // Keep the scratch PCM and reader local to non-processing setup.
 void warmSincReader(){
-    constexpr unsigned frames=64,rate=48000;
+    constexpr unsigned frames=128,rate=48000;
     state::SampleIdentity id;
     id.layout=state::Layout::LeftRight;
     id.rate=rate;
@@ -44,11 +47,14 @@ void warmSincReader(){
     for(auto& channel:planes)channel.assign(frames,1<<26);
     const sample::SampleAsset scratch(id,{},std::move(planes));
     dsp::SincReader reader;
-    if(!reader.prepare(scratch,0,frames,false,rate,-12.0))return;
-    const auto boundary=reader.readFour(0);
-    const auto interior=reader.readFour(40);
-    // Keep both calls observable even under whole-program optimization.
-    [[maybe_unused]] volatile double sink=boundary[0][0]+interior[3][1];
+    // Exercise both the scalar boundary and the overlapping stereo
+    // windows during setup, before the host starts its real-time clock.
+    for(bool reverse:{false,true})for(double pitch:{-12.,0.,12.}){
+        if(!reader.prepare(scratch,0,frames,reverse,rate,pitch))return;
+        const auto boundary=reader.readFour(0);
+        const auto interior=reader.readFour(40);
+        [[maybe_unused]] volatile double sink=boundary[0][0]+interior[3][1];
+    }
 }
 
 class CallbackTiming {
@@ -439,6 +445,15 @@ struct Vst3Processor::Runtime {
         if(playing && patch.working.beat.running && previousBlock.continuesAtNewTempo(*context,beatsPerSample))
             patch.working.beat.expectedPpq=context->projectTimeMusic;
         previousBlock=playing?TransportBlock{context->projectTimeSamples,context->projectTimeMusic,beatsPerSample,data.numSamples}:TransportBlock{};
+        // A stopped host can keep submitting full buffers. Preserve the gain
+        // ramp and publication boundary even when there is no sound to mix.
+        if(!playing && !triggerSource && !timeline.used() && !capturePending && !auditionCount &&
+           !voices.activeCount() && delayed[0]==0 && delayed[1]==0 && bypass==(value(ParameterId::Bypass)!=0)){
+            bypassResume=false;contextUnavailable=!contextValid;
+            silence(data);output.advanceSilence(data.numSamples);
+            renderedFrames+=std::min<std::uint64_t>(UINT64_MAX-renderedFrames,data.numSamples);
+            acknowledge();complete();return kResultOk;
+        }
         for(int32 frame=0;frame<data.numSamples;++frame){
             const auto previousSource=triggerSource;
             const auto applied=timeline.apply(frame,patch.controls);if(applied.changed)updateControls(applied.changed);
@@ -581,7 +596,15 @@ tresult PLUGIN_API Vst3Processor::setState(IBStream* stream){try{
     const auto request=services.importer.requestRestoration(*patch,started);if(!request)return kResultFalse;services.wake.notify_one();
     for(;;){
         const auto progress=services.importer.telemetry();if(progress.request!=request)return kResultFalse;
-        if(progress.stage==sample::ImportStage::Ready)return kResultOk;
+        if(progress.stage==sample::ImportStage::Ready){
+#ifdef __APPLE__
+            pendingDocument.reset();
+            if(runtime->live && patch->media.kind==state::ReferenceKind::ProjectRelative &&
+               progress.availability==sample::MediaAvailability::Missing)
+                pendingDocument=awaitLiveProject(shared,request);
+#endif
+            return kResultOk;
+        }
         if(progress.stage==sample::ImportStage::Failed || progress.stage==sample::ImportStage::Cancelled || progress.stage==sample::ImportStage::TimedOut)return kResultFalse;
         if(expired()){
             // Cancellation and publication share the worker's admission lock.

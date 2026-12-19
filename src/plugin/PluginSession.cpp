@@ -29,7 +29,7 @@ PluginSession::Impl::~Impl(){shutdown();}
 void PluginSession::Impl::run() noexcept {
     assets.bindWorker();
     while(!closing.load(std::memory_order_acquire)){
-        importer.work();coordinator.refresh();assets.reclaim();
+        importer.work();coordinator.refreshPending();assets.reclaim();
         std::unique_lock lock(wakeMutex);wake.wait_for(lock,std::chrono::milliseconds(5));
     }
     importer.work(); // Cancel any pending/in-flight job before disposing its assets.
@@ -69,6 +69,16 @@ std::uint64_t PluginSession::requestImport(std::string_view path){
 std::uint64_t PluginSession::requestRelink(std::string_view path){
     std::lock_guard lock(impl->admission);if(impl->closing.load(std::memory_order_acquire))return 0;
     const auto request=impl->importer.requestRelink(path);if(request)impl->wake.notify_one();return request;
+}
+PluginSession::ProjectRecovery PluginSession::recoverProject(std::uint64_t restoreRequest,std::string_view root){
+    std::unique_lock lock(impl->admission,std::try_to_lock);
+    if(!lock)return ProjectRecovery::Busy;
+    if(impl->closing.load(std::memory_order_acquire))return ProjectRecovery::Rejected;
+    const auto status=impl->importer.telemetry();
+    if(status.request!=restoreRequest || status.operation!=sample::MediaOperation::Restore ||
+       status.stage!=sample::ImportStage::Ready || status.availability!=sample::MediaAvailability::Missing)return ProjectRecovery::Rejected;
+    if(!impl->importer.requestProjectFolder(root,true))return ProjectRecovery::Rejected;
+    impl->wake.notify_one();return ProjectRecovery::Queued;
 }
 bool PluginSession::cancelImport(std::uint64_t request) noexcept {
     std::lock_guard lock(impl->admission);if(impl->closing.load(std::memory_order_acquire))return false;

@@ -42,7 +42,7 @@ ImportStatus validateImportSize(std::uint64_t bytes,std::uint64_t frames,unsigne
 }
 struct ImportService::Impl {
     std::atomic<std::uint64_t> stateChanges{0};
-    struct Request {std::uint64_t id{},accepted{};std::string path;std::unique_ptr<state::PatchState> restored;bool relink=false;state::SampleIdentity expected;state::SourceProvenance retainedProvenance;std::optional<state::MediaReference> projectMedia;std::string projectRoot;
+    struct Request {std::uint64_t id{},accepted{};std::string path;std::unique_ptr<state::PatchState> restored;bool relink=false,automatic=false;state::SampleIdentity expected;state::SourceProvenance retainedProvenance;std::optional<state::MediaReference> projectMedia;std::string projectRoot;
         MediaOperation operation=MediaOperation::Replace;std::optional<state::PresetDestination> overwrite;};
     struct Job {
         Impl& owner;Request request;int descriptor=-1;files::Info initial{};
@@ -182,7 +182,15 @@ struct ImportService::Impl {
         if(!job)return;discard();auto& j=*job;j.check();j.progress.status=j.failure;
         j.progress.stage=j.timedOut?ImportStage::TimedOut:j.failure.error==ImportError::Cancelled?ImportStage::Cancelled:ImportStage::Failed;
         j.progress.performancePassed=false;j.progress.generation={};
-        {std::lock_guard lock(mutex);if(status.request==j.request.id)status=j.progress;}
+        {std::lock_guard lock(mutex);if(status.request==j.request.id){
+            if(j.request.automatic){
+                // The original silent restore remains authoritative. Report
+                // a present but different file distinctly from absent media.
+                if(j.failure.error==ImportError::IdentityMismatch)display.availability=MediaAvailability::Changed;
+                j.progress.availability=display.availability;
+            }
+            status=j.progress;
+        }}
         job.reset();
     }
     void mediaWork(){
@@ -335,11 +343,11 @@ std::uint64_t ImportService::requestRelink(std::string_view path){
     }catch(...){return 0;}
 }
 std::uint64_t ImportService::clockNow() const noexcept {return impl->now();}
-std::uint64_t ImportService::requestProjectFolder(std::string_view root){
+std::uint64_t ImportService::requestProjectFolder(std::string_view root,bool automatic){
     if(!state::localAbsolutePath(root) || root.size()>4096 || root.find('\0')!=root.npos)return 0;
     try {
         auto patch=std::make_unique<state::PatchState>();if(!impl->coordinator.saveValues(*patch) || !patch->hasSample || patch->media.kind!=state::ReferenceKind::ProjectRelative || !state::ProjectDirectory::validRelative(patch->media.location.view()))return 0;
-        Impl::Request request;request.accepted=impl->now();request.operation=MediaOperation::ProjectFolder;request.relink=true;request.expected=patch->sample;request.retainedProvenance=patch->provenance;request.projectMedia=patch->media;request.projectRoot=root;
+        Impl::Request request;request.accepted=impl->now();request.operation=MediaOperation::ProjectFolder;request.relink=true;request.expected=patch->sample;request.retainedProvenance=patch->provenance;request.projectMedia=patch->media;request.projectRoot=root;request.automatic=automatic;
         return impl->enqueue(std::move(request));
     }catch(...){return 0;}
 }
@@ -560,7 +568,7 @@ bool ImportService::work(){
                 }
                 j.preview.restoredRequest=(j.settings || j.request.operation==MediaOperation::LoadPortable || j.request.operation==MediaOperation::Restore)?j.request.id:impl->display.restoredRequest;
                 j.preview.availability=j.progress.availability;j.preview.generation=j.progress.generation;impl->display=j.preview;impl->status=j.progress;j.generation={};j.restoration.reset();
-                if(j.request.operation!=MediaOperation::Restore)impl->stateChanges.fetch_add(1,std::memory_order_release);
+                if(!j.request.automatic && j.request.operation!=MediaOperation::Restore)impl->stateChanges.fetch_add(1,std::memory_order_release);
             }
         }
         if(accepted.status==state::AcceptStatus::Accepted){impl->job.reset();return true;}

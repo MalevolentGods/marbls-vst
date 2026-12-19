@@ -1,5 +1,9 @@
 # MARBLS Windows handoff
 
+See the [Mac reverse-transfer record](MAC-ZEUS-QUALIFICATION.md) for candidate 44ea49d.
+The [Mac recovery and timing rerun](MAC-RECOVERY-TIMING.md) covers the
+subsequent local changes. The Windows results below predate those changes.
+
 Start with [Windows build, installation and release instructions](WINDOWS.md).
 The first local Windows 11 x64 Release build passed all 12 CTest cases, including
 the SDK validator, ten synthetic replay passes, library relocation, collection,
@@ -218,6 +222,11 @@ also left the external WAV outside the project. The Windows probe also
 received no project path. Do not infer a root from the working directory
 or a matching project name. MARBLS collection preserves the samples, but a moved
 Set can still need explicit folder selection.
+
+The [later Mac build](MAC-RECOVERY-TIMING.md) waits for Live to assign
+a local Set URL to its window. For missing collected references it then
+tries the Set's parent directory and verifies the media. This fallback
+is specific to macOS Live and does not change Windows project selection.
 
 ## Library checks on the Mac
 

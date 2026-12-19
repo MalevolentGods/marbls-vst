@@ -57,15 +57,73 @@ class ReleaseTests(unittest.TestCase):
                 expected, name = line.split("  ")
                 self.assertEqual(expected, release.digest(out/name))
 
+    def test_mac_package(self):
+        tag = "0.2.0-PRE.1"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            out = root/"dist"
+            for name in release.MAC_FILES:
+                path = root/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(name.encode())
+            with patch.object(release, "MAC_BUILD", root), patch.object(release, "checked_commit", return_value="abc"), \
+                    patch.object(release, "command", return_value="x86_64") as command:
+                with self.assertRaises(ValueError):
+                    release.package_mac(tag, out)
+                command.return_value = "arm64"
+                release.package_mac(tag, out)
+            bundle, manifest = [out/name for name in release.mac_names(tag)]
+            with zipfile.ZipFile(bundle) as archive:
+                for name in release.MAC_FILES:
+                    self.assertEqual(archive.read(name), name.encode())
+                info = archive.getinfo(release.MAC_BINARY)
+                self.assertEqual(info.create_system, 3)
+                self.assertEqual(info.external_attr >> 16, 0o100755)
+                self.assertIn("licenses/THIRD_PARTY_NOTICES.md", archive.namelist())
+            record = json.loads(manifest.read_text())
+            self.assertEqual(record["package_sha256"], release.digest(bundle))
+            self.assertEqual(record["commit"], "abc")
+            with self.assertRaises(ValueError):
+                release.verify_package(tag, "other", bundle, manifest, release.MAC_BINARY)
+            bundle.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                release.verify_package(tag, "abc", bundle, manifest, release.MAC_BINARY)
+
+    def test_combined_release(self):
+        tag = "0.2.0-PRE.1"
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(release, "checked_commit", return_value="abc"), \
+                patch.object(release, "publish") as publish:
+            out = Path(directory)
+            windows, source, manifest, sums = [out/n for n in release.names(tag)]
+            mac, mac_manifest = [out/n for n in release.mac_names(tag)]
+            source.write_bytes(b"source")
+            for bundle, record, module in ((windows, manifest, release.BINARY),
+                                           (mac, mac_manifest, release.MAC_BINARY)):
+                with zipfile.ZipFile(bundle, "x") as archive:
+                    archive.writestr(module, source.read_bytes())
+                record.write_text(json.dumps(dict(tag=tag, commit="abc", module=module,
+                    package_sha256=release.digest(bundle), module_sha256=release.digest(source),
+                    source_sha256=release.digest(source))))
+            release.github(tag, out)
+            publish.assert_called_once()
+            self.assertEqual(set(sums.read_text().splitlines()),
+                             {release.digest(p)+"  "+p.name for p in (windows, source, manifest, mac, mac_manifest)})
+            mac.unlink()
+            with self.assertRaises(FileNotFoundError):
+                release.github(tag, out)
+            publish.assert_called_once()
+
     def test_publish(self):
         for tag in ("0.2.0-PRE.1", "0.2.0-PRE.2", "0.2.0-PRE.10", "0.2.0"):
             with tempfile.TemporaryDirectory() as directory:
                 out = Path(directory)
-                for name in release.names(tag):
+                for name in release.names(tag) + release.mac_names(tag):
                     (out/name).write_text(name)
                 releases, events = [], []
 
                 def create(tag, pre, paths):
+                    self.assertEqual(len(paths), 6)
                     events.append("create")
                     releases.append(dict(tag_name=tag, draft=True, id=42,
                                          assets=[dict(name=p.name, digest="sha256:"+release.digest(p)) for p in paths]))
@@ -94,7 +152,7 @@ class ReleaseTests(unittest.TestCase):
     def test_failed_upload_stays_draft(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            for name in release.names("1.0.0"):
+            for name in release.names("1.0.0") + release.mac_names("1.0.0"):
                 (out/name).write_text(name)
             with self.assertRaises(ValueError):
                 release.publish("1.0.0", out, lambda: [], lambda *args: None, self.fail)

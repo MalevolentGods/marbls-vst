@@ -123,22 +123,30 @@ driver, sample rate and block size. Preserve active Sets and unsaved work.
 
 ## Release from a tag
 
+The workflow builds Windows x64 and [macOS arm64](MACOS.md) in parallel.
+Both jobs must succeed before GitHub creates a draft. Each tag produces
+`MARBLS-Windows-<tag>.zip` and `MARBLS-macOS-arm64-<tag>.zip`.
+The Mac build is ad hoc signed and has no notarization.
+
 The maintainer increments N in `X.Y.Z-PRE.N`, starting at 1 for each base version.
 The tag supplies the number. Use a fresh number for every new candidate.
 The base version must agree in CMake, Commitizen, both factory classes and the Mac plist.
-The current base can be checked locally with
-`python scripts/windows-release.py check 0.1.0-PRE.1`.
+From the previous tagged version, run `cz bump --check-consistency --files-only`
+once to prepare the next base version and changelog without creating a tag.
+Review the changes and run `python3 scripts/windows-release.py check X.Y.Z-PRE.1`
+with the intended tag before committing. Keep the numeric base unchanged across
+numbered candidates and the final tag. The `-PRE.N` suffix belongs only on the tag.
 
-| Example pushed tag | GitHub release | Download |
+| Example pushed tag | GitHub release | Windows download |
 | --- | --- | --- |
 | 0.2.0-PRE.1 | Draft | MARBLS-Windows-0.2.0-PRE.1.zip |
 | 0.2.0-PRE.2 | Separate draft | MARBLS-Windows-0.2.0-PRE.2.zip |
 | 0.2.0 | Automatically published | MARBLS-Windows-0.2.0.zip |
 
-The maintainer checks Zeus results before pushing a final tag on the tested commit.
+The maintainer checks Mac and Zeus results before pushing a final tag on the tested commit.
 If the commit changes, test another numbered build. GitHub has no Zeus dependency or
-approval step. The final tag starts a fresh build. The job attaches the ZIP, source
-archive, build manifest and checksums to a draft. It verifies remote asset digests
+approval step. The final tag starts a fresh build. The job attaches both ZIPs, one source
+archive, two build manifests and combined checksums to a draft. It verifies remote asset digests
 before publishing a final release. A mismatch or incomplete upload requires inspection.
 Existing files are never overwritten. Do not reuse a tag for changed code.
 
