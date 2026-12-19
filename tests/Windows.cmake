@@ -1,5 +1,7 @@
 marbls_test(parameter_contract_tests unit/ParameterContractTests.cpp "unit")
 target_link_libraries(parameter_contract_tests PRIVATE marbls_values)
+marbls_test(live_output_tests unit/LiveOutputTests.cpp "unit;automation")
+target_link_libraries(live_output_tests PRIVATE marbls_plugin sdk_hosting)
 marbls_test(engine_archive_tests unit/EngineArchiveTests.cpp "unit;state")
 target_link_libraries(engine_archive_tests PRIVATE marbls_core)
 marbls_test(timing_probe_tests support/TimingProbeTests.cpp "unit;realtime")

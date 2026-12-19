@@ -1,9 +1,95 @@
 # MARBLS Windows handoff
 
 Start with [Windows build, installation and release instructions](WINDOWS.md).
-The Windows 11 x64 clang-cl build, native Live 12 compatibility and GitHub-hosted
-workflow still need their first end-to-end runs. Keep the first build local.
-Use the same source revision on both machines and record any changes since the Mac run.
+The first local Windows 11 x64 Release build passed all 12 CTest cases, including
+the SDK validator, ten synthetic replay passes, library relocation, collection,
+confirmed overwrite and forced rollback. StatePathProbe also built separately.
+The rebuilt candidate passed both native comparison runs below. GitHub CI remains unverified.
+
+## Rebuilt candidate on Zeus
+
+Live Suite 12.4.17 loaded the per-user module with verified SHA-256
+`5431a267488b5ab70300e1674ef49cdfde9a58ba606094188b3706da5342f7a5`.
+All 13 Windows CTest cases and the ten-pass Mac replay comparison passed.
+
+| Windows load and playback | 48 kHz stereo float32 exports against the Mac kit |
+| --- | --- |
+| Unmodified Mac Sets at 44.1 kHz with the [copied project explicitly selected](WINDOWS.md#move-a-project) via PowerShell | Control and six stems exact |
+| Windows Save As copies reopened at 48 kHz after clearing the preference | Control and six stems exact |
+
+Each run used Selected Tracks Only from 1.1.1 for 16 bars at 120 BPM with
+4096 output frames, no normalization, dither, loop, mono, analysis, return/Main
+effects or additional encoders. All seven instances produced signal before
+opening any editor. The comparator found zero peak error for all 14 files
+without shifting audio or changing gain. The original Sets and collected files
+still matched their manifest after testing.
+
+Live now gets eight samples of total latency at both 44.1 and 48 kHz.
+The bridge retains its native delay and the adapter adds one frame at 44.1.
+For isolated interior Output points, the Live adapter reconstructs the
+implicit left endpoint within a 128-frame partition. A full-block ramp
+started some changes early, while treating all such changes as steps lost
+interpolation between boundaries. Explicit curves and block-end points use
+the existing VST3 interpolation. Other hosts keep the generic behavior.
+
+This verifies two specific native runs against the older Mac kit. No implicit
+discovery of an unknown project root is claimed. The editor chooser and
+folder drag path, additional rates and block sizes, matched host releases,
+reverse transfer, ten native passes per direction, listening, sustained
+timing and StatePathProbe remain separate qualification work.
+
+## Original build and replay baseline
+
+Zeus used Windows build 22631.6199, Ryzen 7 7800X3D, clang-cl 20.1.8,
+MSVC 14.44.35207, Windows SDK 10.0.22621.0, CMake 4.2.3 and Ninja 1.13.2.
+The installed VS 2026 headers require a newer Clang. Use the VS 2022 toolset.
+The untagged build used 3bcd5c3 with Windows fixes for SDK atomics, HarfBuzz
+NaN initialization, sinc verification during regeneration and preset replacement.
+The module SHA-256 was
+`e37d1de13ae20b34479c9af27eb916b9c6ae3ecaa5cb504c557772eabf4eeb2c`.
+
+The Mac kit passed all 25 SHA-256 checks. The Windows and Mac replay files
+were byte-identical (SHA-256
+`76f95047655c01e2d9a7c12a3903e00d959797a3f1439fc37ab5ac9f499a4b38`).
+All ten Windows passes matched the Mac reference, with 512 decisions and
+1,536,000 stereo frames per pass. The transfer harness passed separately for
+the five supported direct inputs and all six collected files, including the
+WAV collected from M4A. The harness now checks that PCM AIFF stays AIFF.
+These runs did not load the Sets in Live or compare native exports.
+
+## Original candidate failures before the fixes
+
+Live Suite 12.4.17 loaded the module above from the per-user VST3 folder.
+The loaded path and hash were verified. Live used MME/DirectX with Realtek
+Speakers DX, 8192 input frames and 4096 output frames. The reference host
+was Live 12.2.7 on Mac. These runs do not qualify a release.
+
+Both copied Sets opened silently before editor interaction. All six track
+peaks remained at negative infinity through the full arrangement. The control
+editor reported Missing Sample. A separate copy with a relocated editor window
+exposed the Media menu, but automation could not verify the folder chooser.
+
+For an independent recovery test, a local helper decoded each saved state,
+called ImportService::requestProjectFolder on the working project, checked
+sample identity, controls, capture, geometry, provenance and media, then
+encoded the original state with only the verified root hint changed. Live
+played the control and all six recovered tracks. After Live saved a separate
+Zeus Six Formats Set, all six tracks played on reopen with editors closed.
+This tests recovered playback, not automatic transfer or editor recovery.
+
+Selected Tracks Only exports used 1.1.1, 16.0.0, 120 BPM, stereo 48 kHz
+float32 WAV, no processing or dither. No alignment or gain changes were made.
+
+| Load and export conditions | Result against Mac |
+| --- | --- |
+| Control loaded at 44.1 kHz, exported at 48 kHz | Peak error 0.1460091062 |
+| Six tracks loaded at 44.1 kHz, device changed to 48 kHz before export | All six failed |
+| Sets opened with device already at 48 kHz | Control and five stems exact. Automated WAV drums failed at 0.00007753446698 |
+| Six stems at 48 kHz with output buffer changed to 256 | Five exact. WAV drums failed at 0.00007753074169 |
+
+Both automation maxima occurred at zero-based frame 1923, right channel.
+The limit is 0.00001. Preserve these failed runs separately from the rebuilt
+candidate results above.
 
 ## Mac reference kit
 

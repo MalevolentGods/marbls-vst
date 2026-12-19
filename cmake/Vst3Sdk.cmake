@@ -95,11 +95,13 @@ target_include_directories(sdk_hosting PUBLIC "${SDK_ROOT}")
 
 target_compile_definitions(sdk_hosting PUBLIC $<$<CONFIG:Debug>:DEVELOPMENT=1> $<$<NOT:$<CONFIG:Debug>>:RELEASE=1>)
 
-target_compile_definitions(pluginterfaces PRIVATE SMTG_USE_STDATOMIC_H=1)
 if(WIN32)
+  # Use the SDK's InterlockedExchangeAdd path with the Windows C++20 headers.
+  target_compile_definitions(pluginterfaces PRIVATE SMTG_USE_STDATOMIC_H=0)
   target_link_libraries(base PUBLIC ole32 uuid)
   target_link_libraries(sdk_common PUBLIC base pluginterfaces shell32 user32)
 else()
+  target_compile_definitions(pluginterfaces PRIVATE SMTG_USE_STDATOMIC_H=1)
   target_link_libraries(base PUBLIC "-framework CoreFoundation" "-framework Foundation")
   target_link_libraries(sdk_common PUBLIC base pluginterfaces "-framework AppKit")
   set_source_files_properties("${SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm"

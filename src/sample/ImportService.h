@@ -22,6 +22,7 @@ struct ImportOptions {
     std::uint64_t timeoutNanoseconds=30000000000ull;
     std::uint64_t scratchLimit=128ull*1024*1024,waveformLimit=16ull*1024*1024;
     std::string (*libraryRoot)(){}; // Worker only, including headless restore.
+    std::string (*projectRoot)(){}; // Explicit fallback for moved collections.
 };
 struct ImportTelemetry {
     std::uint64_t request{},elapsedNanoseconds{},hashedBytes{},decodedFrames{},maximumReadBytes{},waveformBytes{},codecScratchBytes{},peakAccountedBytes{};

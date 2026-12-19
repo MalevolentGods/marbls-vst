@@ -39,10 +39,28 @@ intact. Ordinary saves can still reference external files.
 
 Live 12.2.7 on Mac left a WAV known only to MARBLS external during **Collect All and Save**.
 The diagnostic VST3 received no project path on save or reopen. A moved project may open
-with a missing sample. Use **Media → Select Project Folder** in that instance, choose
-the copied root, wait for verification and save again. This is manual recovery.
-Automatic two-way transfer without a prompt remains unverified. The plugin checks
-the stored file digest and decoded sample identity before accepting media.
+with a missing sample. Windows can use one explicitly selected fallback project
+for all instances. Before opening a transferred Set, run this from the repository
+in PowerShell, substituting the copied folder containing `Samples\MARBLS`.
+
+~~~powershell
+.\scripts\Set-MarblsProject.ps1 'D:\Music\Transfer Project'
+~~~
+
+Alternatively, drop the project folder onto a missing MARBLS instance or use
+**Media → Select Project Folder**. After verification choose **Media → Remember
+Selected Project Folder for Reopen**, then reopen the Set to recover the other
+instances. Preserve any unsaved edits first. Save the recovered Set under a new
+name. The saved instances retain the verified root and relative paths.
+
+Use **Media → Forget Remembered Project Folder** or
+`.\scripts\Set-MarblsProject.ps1 -Clear` to remove the fallback. The preference
+is local to the account at `%APPDATA%\Malevolent Gods\MARBLS\project-folder.txt`.
+The worker tries the saved path first, never searches by name and only uses the
+fallback for unavailable project paths. It verifies the stored file digest and
+decoded sample identity before accepting media. An existing changed recording
+at the saved path stays silent. External samples and User Library mappings are
+separate. Live does not need to supply the Set path for this workflow.
 
 ## Build from source on Windows
 

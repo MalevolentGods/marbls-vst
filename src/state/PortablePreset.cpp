@@ -293,6 +293,11 @@ PresetResult PortablePreset::save(std::string_view path,sample::Generation gener
             if(!files::flush(authorizedFile.value))fail(PresetError::IO,errno);
             auto present=current();if(!present || *present!=*authorized)fail(PresetError::Conflict);
             point(PresetStage::Exchange);contained();
+#ifdef _WIN32
+            // Either file can become the replacement if rollback is needed.
+            if(!files::retainIdentityOnly(temporary.file.value) ||
+               !files::retainIdentityOnly(authorizedFile.value))fail(PresetError::IO,errno);
+#endif
             if(files::publish(destination.directory.value,temporary.name,destination.leaf,true)!=0)fail(PresetError::IO,errno);
             temporary.owned=false;exchanged=true;result.published=true;result.retainedBackup=destination.parent+"/"+temporary.name;
             // An unsynchronized third party can race the precheck. Verify the

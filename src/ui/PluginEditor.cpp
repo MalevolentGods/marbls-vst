@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "PluginEditor.h"
+#include "AbletonLibrary.h"
 #include "state/MediaPath.h"
 #include "WaveformView.h"
 namespace marbls::ui {
@@ -56,11 +57,34 @@ PluginEditor::PluginEditor(std::shared_ptr<plugin::PluginSession> s,EditorGestur
     mediaButton.setComponentID("media-actions");overwriteButton.setComponentID("confirm-overwrite");keepFileButton.setComponentID("decline-overwrite");
     addAndMakeVisible(mediaButton);addChildComponent(overwriteButton);addChildComponent(keepFileButton);
     mediaButton.onClick=[this]{
+        if(!service)return;
         juce::PopupMenu menu;menu.addItem(1,"Replace recording...");menu.addItem(2,"Relink matching sample...");menu.addSeparator();
         menu.addItem(3,"Collect Sample Into Project...");menu.addItem(4,"Select Project Folder...");menu.addSeparator();
         menu.addItem(5,"Save portable preset...");menu.addItem(6,"Load portable preset...");
+#ifdef _WIN32
+        menu.addSeparator();
+        const auto status=service->importStatus();
+        menu.addItem(7,"Remember Selected Project Folder for Reopen",
+                     status.operation==sample::MediaOperation::ProjectFolder &&
+                     status.stage==sample::ImportStage::Ready && status.resultPath.size);
+        menu.addItem(8,"Forget Remembered Project Folder",AbletonLibrary::projectPreference().existsAsFile());
+#endif
         juce::Component::SafePointer<PluginEditor> safe(this);menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&mediaButton),[safe](int selected){
             if(safe && selected>=1 && selected<=6)safe->chooseMedia(static_cast<MediaAction>(selected-1));
+#ifdef _WIN32
+            if(safe && (selected==7 || selected==8)){
+                juce::File root;
+                if(selected==7){
+                    const auto status=safe->service->importStatus();
+                    if(status.operation!=sample::MediaOperation::ProjectFolder ||
+                       status.stage!=sample::ImportStage::Ready || !status.resultPath.size)return;
+                    root=juce::File(juce::String::fromUTF8(status.resultPath.view().data(),int(status.resultPath.size)));
+                }
+                safe->actionStatus=AbletonLibrary::rememberProject(root)?
+                    (selected==7?"Reopen the Set to verify missing samples in the remembered folder.":"Project folder preference cleared."):
+                    "Could not update the project folder preference.";
+            }
+#endif
         });
     };
     overwriteButton.onClick=[this]{confirmOverwrite(true);};keepFileButton.onClick=[this]{confirmOverwrite(false);};
@@ -166,7 +190,9 @@ void PluginEditor::panic(){if(service)service->panic();setStatus("Panic: voices 
 bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files){return files.size()==1 && files[0].isNotEmpty();}
 void PluginEditor::filesDropped(const juce::StringArray& files,int,int){
     if(!isInterestedInFileDrag(files)){setStatus("Drop one file at a time");return;}
-    chosenFile(juce::File(files[0]));
+    const juce::File file(files[0]);
+    if(file.isDirectory())chosenMedia(MediaAction::ProjectFolder,file);
+    else chosenFile(file);
 }
 void PluginEditor::poll(){
     ++polls;if(!service)return;
@@ -218,7 +244,9 @@ void PluginEditor::poll(){
     else if(progress.stage==S::Cancelled)text="Operation cancelled; current recording retained";
     else if(progress.stage==S::Failed || progress.stage==S::TimedOut)text=juce::String::fromUTF8(progress.status.message);
     if(!busy(progress.stage) && !confirmation && (sample.availability==sample::MediaAvailability::Missing || sample.availability==sample::MediaAvailability::Changed)){
-        const auto recovery=sample.availability==sample::MediaAvailability::Missing?"Missing Sample: silent. Relink matching audio or Replace.":"Changed Sample: silent. Relink matching audio or Replace.";
+        const auto recovery=sample.availability==sample::MediaAvailability::Missing?
+            (sample.reference==state::ReferenceKind::ProjectRelative?"Missing Sample: silent. Drop the project folder here or use Media to select it.":"Missing Sample: silent. Relink matching audio or Replace."):
+            "Changed Sample: silent. Relink matching audio or Replace.";
         text=(progress.stage==S::Failed || progress.stage==S::TimedOut)?juce::String(recovery)+" "+text:juce::String(recovery);
     }
     if(runtime.fault)text="Unsupported processing configuration; reinitialize the audio device";

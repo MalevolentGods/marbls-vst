@@ -3,6 +3,8 @@
 #include "dsp/SincReader.h"
 #include "sample/ImportService.h"
 #include "state/PresetBank.h"
+#include "state/PortablePreset.h"
+#include <cerrno>
 #include "state/LibraryPath.h"
 #include <filesystem>
 #include <fstream>
@@ -22,10 +24,12 @@ struct Folder {
     ~Folder() { std::error_code ignored; fs::remove_all(root,ignored); }
 };
 std::string library;
+std::string selectedProject;
 struct Instance {
     plugin::InstanceServices assets{96ull*1024*1024};
     state::StateCoordinator coordinator;
-    sample::ImportService importer{assets,coordinator,{.libraryRoot=[] {return library;}}};
+    sample::ImportService importer{assets,coordinator,{.libraryRoot=[] {return library;},
+        .projectRoot=[] {return selectedProject;}}};
     explicit Instance(const state::PatchState& patch):coordinator(patch) { REQUIRE(assets.bindWorker()); }
     ~Instance() { assets.discardAfterQuiescence(); }
     state::PatchState saved() {
@@ -133,7 +137,9 @@ int main(int argc,char** argv) {
         first->ready();
         auto saved=first->saved();
         REQUIRE(saved.media.kind==state::ReferenceKind::ProjectRelative);
-        REQUIRE(saved.media.location.view().ends_with(".wav"));
+        const bool aiff=before.provenance.container.view()=="AIFF/AIFF-C";
+        REQUIRE(saved.media.location.view().ends_with(aiff?".aiff":".wav"));
+        if(aiff)REQUIRE(saved.media.referencedFile==before.media.referencedFile);
         REQUIRE(saved.sample==before.sample && saved.provenance==before.provenance);
         REQUIRE(saved.controls==before.controls && saved.captured==before.captured);
         // Exercise the same worker publication and confirmed replacement paths
@@ -147,6 +153,19 @@ int main(int argc,char** argv) {
         REQUIRE(first->importer.confirmOverwrite(confirmation,true));
         first->ready();
         REQUIRE(!first->importer.telemetry().cleanupError);
+        // Force rollback after replacing a complete preset with settings only.
+        auto prior=state::inspectPresetDestination(preset);
+        REQUIRE(prior);
+        state::PresetOptions fault;
+        fault.checkpoint=[](void*,state::PresetStage stage,std::string_view,std::uint64_t){
+            return stage==state::PresetStage::Commit?EIO:0;
+        };
+        state::PortablePreset writer(first->assets,first->coordinator,fault);
+        auto failed=writer.save(preset,generation,prior,state::PresetContent::Settings);
+        REQUIRE(failed.published && !failed.committed && failed.error==state::PresetError::IO);
+        REQUIRE(failed.retainedBackup.empty());
+        auto recovered=state::inspectPresetDestination(preset);
+        REQUIRE(recovered && recovered->inode==prior->inode && recovered->hash==prior->hash);
         REQUIRE(fs::remove(audio));
         auto moved=folder.root/fs::path(u8"移動 Project");
         fs::rename(project,moved);
@@ -161,9 +180,22 @@ int main(int argc,char** argv) {
         REQUIRE(second->importer.requestRestoration(patch,second->importer.clockNow()));
         second->ready();
         REQUIRE(second->importer.telemetry().availability==sample::MediaAvailability::Missing);
+        selectedProject=utf8(moved);
+        auto restoreSelected=[&](sample::MediaAvailability expected){
+            auto instance=std::make_unique<Instance>(patch);
+            REQUIRE(instance->importer.requestRestoration(patch,instance->importer.clockNow()));
+            instance->ready();
+            REQUIRE(instance->importer.telemetry().availability==expected);
+            return instance->saved();
+        };
+        auto mapped=restoreSelected(sample::MediaAvailability::Playable);
+        REQUIRE(mapped.media.rootHint!=patch.media.rootHint);
+        mapped.media.rootHint=patch.media.rootHint;
+        REQUIRE(mapped==patch);
         REQUIRE(second->importer.requestProjectFolder(utf8(moved)));
         second->ready();
         auto after=second->saved();
+        REQUIRE(second->importer.telemetry().resultPath==after.media.rootHint);
         REQUIRE(after.media.location==patch.media.location && after.media.rootHint!=patch.media.rootHint);
         REQUIRE(after.sample==before.sample && after.controls==before.controls && after.captured==before.captured);
         auto other=second->importer.telemetry().generation;
@@ -180,6 +212,7 @@ int main(int argc,char** argv) {
             }
         }
         std::ofstream(moved/fs::path(saved.media.location.view()),std::ios::binary|std::ios::trunc)<<"wrong";
+        REQUIRE(restoreSelected(sample::MediaAvailability::Changed)==patch);
         auto third=std::make_unique<Instance>(patch);
         REQUIRE(third->importer.requestProjectFolder(utf8(moved)));
         REQUIRE(third->importer.work() && third->importer.telemetry().stage==sample::ImportStage::Failed);

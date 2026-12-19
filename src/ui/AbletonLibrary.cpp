@@ -69,3 +69,23 @@ bool AbletonLibrary::choose(const juce::File& root) const {
 std::string marbls::platform::configuredLibraryRoot() {
     return ui::AbletonLibrary{ui::AbletonLibrary::preferenceFile()}.read().getFullPathName().toStdString();
 }
+
+#ifdef _WIN32
+juce::File marbls::ui::AbletonLibrary::projectPreference() {
+    return preferenceFile().getSiblingFile("project-folder.txt");
+}
+bool marbls::ui::AbletonLibrary::rememberProject(const juce::File& root) {
+    const auto file=projectPreference();
+    if(file.isSymbolicLink())return false;
+    if(root==juce::File{})return !file.exists() || (file.existsAsFile() && file.deleteFile());
+    if(!usable(root) || !directory(root) || file.getParentDirectory().createDirectory().failed())return false;
+    juce::TemporaryFile pending(file,juce::TemporaryFile::useHiddenFile);
+    const auto path=root.getFullPathName();
+    return pending.getFile().appendData(path.toRawUTF8(),path.getNumBytesAsUTF8()) &&
+           pending.overwriteTargetFileWithTemporary();
+}
+std::string marbls::platform::configuredProjectRoot() {
+    const auto file=ui::AbletonLibrary::projectPreference();
+    return ui::AbletonLibrary{file}.read().getFullPathName().toStdString();
+}
+#endif

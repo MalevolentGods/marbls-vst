@@ -66,12 +66,27 @@ bool AutomationTimeline::admit(IParameterChanges* input,int frames,unsigned avai
             }
         }
     }
+    // Live's sparse Output updates have no explicit left point. Reproduce
+    // the 128-frame reference partition within larger host buffers, so a
+    // lone update does not interpolate over earlier partitions. Explicit
+    // segments and VST3 ramp endpoints at the last frame remain untouched.
+    outputStart_=0;
+    if(liveOutput_ && total==used_){
+        constexpr int quantum=128;
+        auto& output=tracks_[*parameterIndex(static_cast<ParamId>(ParameterId::OutputDb))];
+        if(output.first!=none && output.first==output.last){
+            const auto offset=points_[output.first].offset;
+            if(offset<frames-1)outputStart_=offset-offset%quantum;
+        }
+    }
     dropped_=total-used_+midi_.dropped();return true;
 }
 void AutomationTimeline::begin(const ParameterValues& values,const std::array<double,parameterCount>& endpoints) noexcept{
     auto active=active_;const auto descriptors=parameters();
     while(active){const auto i=std::countr_zero(active);active&=active-1;auto& t=tracks_[i];
-        t.next=t.first;t.leftOffset=-1;t.currentValue=t.leftValue=matchingEndpoint(descriptors[i],values.values[i],endpoints[i]);
+        t.next=t.first;
+        t.leftOffset=descriptors[i].id==static_cast<ParamId>(ParameterId::OutputDb)?outputStart_-1:-1;
+        t.currentValue=t.leftValue=matchingEndpoint(descriptors[i],values.values[i],endpoints[i]);
     }
 }
 AutomationTimeline::Applied AutomationTimeline::apply(int frame,ParameterValues& values) noexcept{
@@ -82,7 +97,7 @@ AutomationTimeline::Applied AutomationTimeline::apply(int frame,ParameterValues&
             if(descriptor.bypass && point.normalized>=.5)result.bypassOn=true;
         }
         double normalized=t.leftValue;
-        if(!descriptor.choiceCount && t.next!=none){const auto& next=points_[t.next];
+        if(!descriptor.choiceCount && t.next!=none && frame>t.leftOffset){const auto& next=points_[t.next];
             normalized+=(next.normalized-t.leftValue)*double(frame-t.leftOffset)/double(next.offset-t.leftOffset);
         }
         normalized=std::clamp(normalized,0.,1.);

@@ -72,6 +72,7 @@ int fstat(int,Info*) noexcept;
 int fstatat(int,const char*,Info*,int) noexcept;
 char* realpath(const char*,std::nullptr_t) noexcept;
 bool flush(int) noexcept;
+bool retainIdentityOnly(int& fd) noexcept;
 int publish(int,std::string&,const std::string&,bool) noexcept;
 // Windows has no equivalent to Darwin directory fsync for unprivileged callers.
 inline constexpr bool directoryFlushSupported=false;

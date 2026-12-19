@@ -13,6 +13,7 @@
 #include "pluginterfaces/vst/vstspeaker.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "pluginterfaces/vst/ivsthostapplication.h"
 #include "pluginterfaces/base/ibstream.h"
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,14 @@
 namespace marbls::plugin {
 using namespace Steinberg;using namespace Steinberg::Vst;
 namespace {
+bool isLive(FUnknown* context){
+    FUnknownPtr<IHostApplication> host(context);
+    String128 name{};
+    if(!host || host->getName(name)!=kResultOk)return false;
+    name[127]=0;
+    const std::u16string_view title(name);
+    return title==u"Live" || title.starts_with(u"Ableton Live") || title.starts_with(u"Live ");
+}
 // Exercise the clipped and fractional interior paths before the first voice.
 // Keep the scratch PCM and reader local to non-processing setup.
 void warmSincReader(){
@@ -99,6 +108,8 @@ struct Vst3Processor::Runtime {
     std::uint64_t captureAfterTick{};
     std::array<sample::Generation,2> retiring{};
     AutomationTimeline timeline;std::uint64_t inputDropped{};
+    bool live=false,padOutput=false;
+    std::array<double,2> delayed{};
     // These fields are read directly from patch.controls at event admission.
     // Build the mask once per runtime, outside process().
     const std::uint64_t eventFields=[] {
@@ -164,7 +175,7 @@ struct Vst3Processor::Runtime {
     void acknowledge() noexcept {
         for(auto& generation:retiring)if(generation && !voices.references(generation)){assets.acknowledgeRetired(generation);generation={};}
     }
-    void clearTransient() noexcept {previousBlock={};voices.clear();bridge.stop();control::BeatScheduler::stop(patch.working.beat);wasPlaying=false;panicSuspended=bypassResume=false;acknowledge();publishDisplay();}
+    void clearTransient() noexcept {delayed={};previousBlock={};voices.clear();bridge.stop();control::BeatScheduler::stop(patch.working.beat);wasPlaying=false;panicSuspended=bypassResume=false;acknowledge();publishDisplay();}
     void complete() noexcept {
         auto endpoints=patch.working.bridge.automationEndpoints;timeline.saveEndpoints(patch.controls,endpoints);
         if(prepared)patch.working.bridge=bridge.clock();
@@ -328,6 +339,7 @@ struct Vst3Processor::Runtime {
         auditionCount=0;patch.completedRevision=processedRevision;
     }
     void silence(ProcessData& data) noexcept {
+        delayed={};
         const auto frames=std::clamp(data.numSamples,0,maximumFrames);
         if(data.numOutputs<=0 || !data.outputs)return;auto& out=data.outputs[0];out.silenceFlags=3;
         const auto count=std::clamp(out.numChannels,0,2);
@@ -472,6 +484,7 @@ struct Vst3Processor::Runtime {
             contextUnavailable=!contextValid && !triggerSource;
             if(contextUnavailable)voices.releaseAll(0);
             auto mixed=voices.render();
+            if(padOutput)std::swap(mixed,delayed);
             if(sampleSize==kSample32){auto result=output.process32(mixed);for(unsigned c=0;c<2;++c){data.outputs[0].channelBuffers32[c][frame]=result[c];if(result[c]!=0)data.outputs[0].silenceFlags&=~(uint64(1)<<c);}}
             else {auto result=output.process64(mixed);for(unsigned c=0;c<2;++c){data.outputs[0].channelBuffers64[c][frame]=result[c];if(result[c]!=0)data.outputs[0].silenceFlags&=~(uint64(1)<<c);}}
             if(renderedFrames!=UINT64_MAX)++renderedFrames;
@@ -496,6 +509,8 @@ tresult PLUGIN_API Vst3Processor::initialize(FUnknown* context){try{
         auto nextRegistration=std::make_unique<SessionRegistration>(next);
         runtime=std::move(nextRuntime);registration=std::move(nextRegistration);shared=std::move(next);
     }
+    runtime->live=isLive(context);
+    runtime->timeline.setLiveOutput(runtime->live);
     addAudioOutput(STR16("Stereo Out"),SpeakerArr::kStereo);addEventInput(STR16("Notes"));return kResultOk;
 }catch(...){AudioEffect::terminate();return kOutOfMemory;}}
 tresult PLUGIN_API Vst3Processor::terminate(){registration->remove();runtime->clearTransient();runtime->active=runtime->processing=runtime->prepared=false;shared->impl->shutdown();return AudioEffect::terminate();}
@@ -522,7 +537,10 @@ tresult PLUGIN_API Vst3Processor::setupProcessing(ProcessSetup& setup){try{
     runtime->clearTransient();runtime->renderedFrames=0;runtime->rate=setup.sampleRate;runtime->sampleSize=setup.symbolicSampleSize;runtime->maximumFrames=setup.maxSamplesPerBlock;
     const bool bridgeReady=runtime->prepared?runtime->bridge.reconfigure(runtime->rate):runtime->bridge.prepare(runtime->rate,runtime->patch.working.latestSeed);
     runtime->prepared=bridgeReady && runtime->output.prepare(runtime->rate);runtime->fault=false;
-    runtime->reportedLatency.store(runtime->prepared?runtime->bridge.latency():0,std::memory_order_release);
+    // Live can keep the device's latency compensation for offline exports.
+    // Keep the actual and reported total at eight samples across 44.1/48 kHz.
+    runtime->padOutput=runtime->live && runtime->rate==44100;
+    runtime->reportedLatency.store(runtime->prepared?runtime->bridge.latency()+runtime->padOutput:0,std::memory_order_release);
     runtime->maximumTail.store(runtime->prepared?1200u*runtime->rate+runtime->reportedLatency.load():0,std::memory_order_release);
     return runtime->prepared?AudioEffect::setupProcessing(setup):kResultFalse;
 }catch(...){runtime->prepared=false;return kResultFalse;}}

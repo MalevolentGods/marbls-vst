@@ -8,6 +8,10 @@ namespace marbls::ui {
 struct AbletonLibrary {
     juce::File preference;
     static juce::File preferenceFile();
+#ifdef _WIN32
+    static juce::File projectPreference();
+    static bool rememberProject(const juce::File&);
+#endif
     static juce::File defaultRoot();
     juce::File read() const;
     bool choose(const juce::File&) const;

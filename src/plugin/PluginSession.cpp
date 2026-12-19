@@ -56,6 +56,9 @@ void PluginSession::Impl::shutdown() noexcept {
 }
 PluginSession::PluginSession(sample::ImportOptions options){
     if(!options.libraryRoot)options.libraryRoot=platform::configuredLibraryRoot;
+#ifdef _WIN32
+    if(!options.projectRoot)options.projectRoot=platform::configuredProjectRoot;
+#endif
     impl=std::make_unique<Impl>(options);
 }
 PluginSession::~PluginSession()=default;

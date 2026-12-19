@@ -54,6 +54,13 @@ struct ImportService::Impl {
         std::string_view embedded;
         bool keepSample=false;
         std::string mappedRoot;
+        bool openProject(std::string_view root,std::string_view relative){
+            project=std::make_unique<state::ProjectDirectory>();
+            if(!project->open(root,false,relative))return false;
+            request.path=project->root+"/"+std::string(relative);
+            descriptor=project->openFile(relative);
+            return descriptor>=0;
+        }
         void rememberLibrary(state::MediaReference& reference) {
             if(!owner.options.libraryRoot)return;
             auto root=owner.options.libraryRoot();
@@ -471,9 +478,16 @@ bool ImportService::work(){
                 if(!j.checkpoint(ImportStage::Open)){impl->finishFailure();return true;}
                 const auto* projectMedia=j.request.projectMedia?&*j.request.projectMedia:(j.request.restored && j.request.restored->media.kind==state::ReferenceKind::ProjectRelative?&j.request.restored->media:nullptr);
                 if(projectMedia){
-                    j.project=std::make_unique<state::ProjectDirectory>();
-                    if(j.project->open(j.request.projectRoot,false,projectMedia->location.view())){
-                        j.request.path=j.project->root+"/"+std::string(projectMedia->location.view());j.descriptor=j.project->openFile(projectMedia->location.view());
+                    auto relative=projectMedia->location.view();
+                    if(!j.openProject(j.request.projectRoot,relative) &&
+                       j.request.operation==MediaOperation::Restore && impl->options.projectRoot &&
+                       (errno==ENOENT || errno==ENOTDIR || !state::localAbsolutePath(j.request.projectRoot))){
+                        // Never bypass an existing but changed file, or override a
+                        // manual selection. Only try the explicitly selected root.
+                        const int originalError=errno;
+                        auto selected=impl->options.projectRoot();
+                        if(selected.empty())errno=originalError;
+                        else if(j.openProject(selected,relative))j.mappedRoot=j.project->root;
                     }
                 }else if(!state::localAbsolutePath(j.request.path))errno=ENOENT;
                 else j.descriptor=files::open(j.request.path.c_str(),O_RDONLY|O_CLOEXEC|O_NONBLOCK|(j.mappedRoot.empty()?0:O_NOFOLLOW));
@@ -512,14 +526,16 @@ bool ImportService::work(){
         // decoded identity match. Missing or changed media keeps the original.
         if(j.generation && !j.mappedRoot.empty()){
             auto& media=j.request.restored->media;
-            media.location={};
-            media.location.set(j.request.path);
+            if(media.kind!=state::ReferenceKind::ProjectRelative){
+                media.location={};
+                media.location.set(j.request.path);
+            }
             media.rootHint={};
             media.rootHint.set(j.mappedRoot);
             j.preview.path=media.location;
             impl->coordinator.cancelRestoration(*j.restoration);
             j.restoration=impl->coordinator.stageRestoration(*j.request.restored);
-            if(!j.restoration){j.failure={ImportError::Allocation,"Cannot stage the verified library reference"};impl->finishFailure();return true;}
+            if(!j.restoration){j.failure={ImportError::Allocation,"Cannot stage the verified media reference"};impl->finishFailure();return true;}
             j.mappedRoot.clear();
         }
         if(!j.checkpoint(ImportStage::Publish) || (j.descriptor>=0 && !j.stable())){impl->finishFailure();return true;}
@@ -534,6 +550,8 @@ bool ImportService::work(){
             }
             if(accepted.status==state::AcceptStatus::Accepted){j.progress.generation=j.keepSample?j.preview.generation:j.generation;j.progress.stage=ImportStage::Ready;j.progress.status={};j.progress.performancePassed=true;
                 if(j.generation)j.progress.availability=MediaAvailability::Playable;
+                if(j.request.operation==MediaOperation::ProjectFolder && j.project)
+                    j.progress.resultPath.set(j.project->root);
                 if(impl->coordinator.saveValues(*committedPatch)){
                     j.progress.stateRevision=committedPatch->acceptedRevision;
                     j.preview.reference=committedPatch->media.kind;

@@ -140,6 +140,17 @@ bool flush(int fd) noexcept {
     CloseHandle(writer);
     return result;
 }
+bool retainIdentityOnly(int& fd) noexcept {
+    // ReplaceFileW needs exclusive data access to the replacement. Keep the
+    // file ID pinned without holding read/write access or reopening by name.
+    HANDLE h=ReOpenFile(handle(fd),FILE_READ_ATTRIBUTES,sharing,0);
+    if (h==INVALID_HANDLE_VALUE) { failure(); return false; }
+    int next=_open_osfhandle(reinterpret_cast<intptr_t>(h),_O_BINARY|_O_NOINHERIT|_O_RDONLY);
+    if (next<0) { CloseHandle(h); return false; }
+    int previous=fd;
+    fd=next;
+    return close(previous)==0;
+}
 int fsync(int directory) noexcept {
     Info info{};
     return fstat(directory,&info)==0 && S_ISDIR(info.st_mode)?0:-1;
