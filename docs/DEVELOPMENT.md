@@ -21,7 +21,7 @@ The [tag workflow](WINDOWS.md#release-from-a-tag) selects Xcode 26.5 on
 the hosted macOS 26 arm64 runner. It configures Release explicitly because
 the local preset selects standalone Command Line Tools. The same compiler,
 SDK, Make and CMake checks apply. CI runs release tooling, replay, state,
-transfer, collected M4A and bundle smoke tests using tracked inputs. It
+transfer, collected M4A, recovery editor and bundle smoke tests using tracked inputs. It
 extracts the ZIP, checks the signature and loads the packaged VST3 again.
 Full local qualification with generated fixtures and Live remains separate.
 

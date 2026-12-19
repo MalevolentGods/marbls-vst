@@ -70,14 +70,15 @@ std::uint64_t PluginSession::requestRelink(std::string_view path){
     std::lock_guard lock(impl->admission);if(impl->closing.load(std::memory_order_acquire))return 0;
     const auto request=impl->importer.requestRelink(path);if(request)impl->wake.notify_one();return request;
 }
-bool PluginSession::recoverProject(std::uint64_t restoreRequest,std::string_view root){
+PluginSession::ProjectRecovery PluginSession::recoverProject(std::uint64_t restoreRequest,std::string_view root){
     std::unique_lock lock(impl->admission,std::try_to_lock);
-    if(!lock || impl->closing.load(std::memory_order_acquire))return false;
+    if(!lock)return ProjectRecovery::Busy;
+    if(impl->closing.load(std::memory_order_acquire))return ProjectRecovery::Rejected;
     const auto status=impl->importer.telemetry();
     if(status.request!=restoreRequest || status.operation!=sample::MediaOperation::Restore ||
-       status.stage!=sample::ImportStage::Ready || status.availability!=sample::MediaAvailability::Missing)return false;
-    if(!impl->importer.requestProjectFolder(root,true))return false;
-    impl->wake.notify_one();return true;
+       status.stage!=sample::ImportStage::Ready || status.availability!=sample::MediaAvailability::Missing)return ProjectRecovery::Rejected;
+    if(!impl->importer.requestProjectFolder(root,true))return ProjectRecovery::Rejected;
+    impl->wake.notify_one();return ProjectRecovery::Queued;
 }
 bool PluginSession::cancelImport(std::uint64_t request) noexcept {
     std::lock_guard lock(impl->admission);if(impl->closing.load(std::memory_order_acquire))return false;

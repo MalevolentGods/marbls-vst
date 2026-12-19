@@ -293,7 +293,8 @@ target_link_libraries(portable_preset_tests PRIVATE marbls_portable)
 set_tests_properties(portable_preset_tests PROPERTIES TIMEOUT 180)
 
 marbls_test(recovery_editor_tests integration/RecoveryEditorTests.cpp "vst3;ui;recovery")
-target_sources(recovery_editor_tests PRIVATE "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp")
+set_source_files_properties(integration/LiveProjectTests.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+target_sources(recovery_editor_tests PRIVATE integration/LiveProjectTests.mm "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp")
 target_link_libraries(recovery_editor_tests PRIVATE marbls_plugin marbls_vst3_harness marbls_portable marbls_collection)
 set_tests_properties(recovery_editor_tests PROPERTIES TIMEOUT 180)
 
