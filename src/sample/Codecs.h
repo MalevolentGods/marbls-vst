@@ -49,8 +49,9 @@ DecodeResult decodePcm(const ByteSource&,const CodecInfo&);
 DecodeResult decodeFlac(const ByteSource&,const CodecInfo&);
 ProbeResult probeVorbis(const ByteSource&);
 DecodeResult decodeVorbis(const ByteSource&,const CodecInfo&);
-ProbeResult probeApple(const ByteSource&);
+ProbeResult probeCompressed(const ByteSource&);
+ProbeResult probeAppleContainer(const ByteSource&);
 ProbeResult describeApple(const ByteSource&,CodecInfo);
-DecodeResult decodeApple(const ByteSource&,const CodecInfo&);
+DecodeResult decodeCompressed(const ByteSource&,const CodecInfo&);
 DecodeResult decodeAudio(const ByteSource&);
 }

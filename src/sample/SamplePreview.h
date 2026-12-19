@@ -15,6 +15,7 @@ struct SamplePreview {
     state::Text<4096> path;
     state::Text<256> presetName;
     state::ReferenceKind reference=state::ReferenceKind::ExternalFile;
+    bool libraryReference=false;
     MediaAvailability availability=MediaAvailability::Empty;
     std::array<WavePoint,2048> points{};
     std::uint64_t framesPerPoint=256;

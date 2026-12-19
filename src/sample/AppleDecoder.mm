@@ -85,7 +85,7 @@ ProbeResult describeApple(const ByteSource& source,CodecInfo info){
     if(info.frames>512ull*1024*1024/(4*info.channels))return {{ImportError::MemoryLimit,"Playable compressed audio exceeds 512 MiB"},{}};
     return {{},info};
 }
-DecodeResult decodeApple(const ByteSource& source,const CodecInfo& info){
+DecodeResult decodeCompressed(const ByteSource& source,const CodecInfo& info){
     Input input{source,info.container==Container::Wave?info.dataOffset:0,info.container==Container::Wave?info.dataBytes:source.size};
     if(auto status=open(input,info);!status)return {status,{}};
     const bool integer=info.encoding==Encoding::Alac;

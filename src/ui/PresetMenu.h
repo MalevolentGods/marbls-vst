@@ -20,6 +20,10 @@ struct UserLibrary {
     juce::File folder;
     std::vector<juce::File> files;
     juce::String error;
+    juce::File abletonRoot,detectedRoot;
+    bool connected=false;
+    std::vector<juce::File> abletonFiles;
+    void discover(const juce::File& root,const juce::File& defaultRoot);
     static UserLibrary scan(const juce::File&);
     juce::PopupMenu menuFor(const juce::String& current) const;
     static bool validName(const juce::String&);

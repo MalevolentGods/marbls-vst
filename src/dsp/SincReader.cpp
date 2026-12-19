@@ -3,7 +3,10 @@
 #include "SincTable.h"
 #include <algorithm>
 #include <cmath>
+#if defined(__aarch64__) && !defined(MARBLS_SCALAR_SINC)
+#define MARBLS_NEON 1
 #include <arm_neon.h>
+#endif
 #include <utility>
 #include <type_traits>
 namespace marbls::dsp {
@@ -26,6 +29,10 @@ constexpr double coefficient(double distance) noexcept {
     const auto index=static_cast<unsigned>(x);const auto fraction=x-index;
     return segments[index][0]+fraction*segments[index][1];
 }
+template<class T>
+constexpr double divisor=std::is_same_v<T,std::int32_t>?2147483648.:1.;
+
+#if MARBLS_NEON
 // Whole source steps repeat exactly the same kernel at every output frame.
 // Build the rows once at compile time, with the same left-to-right DC sum.
 template<unsigned Step>
@@ -76,9 +83,6 @@ void addPair(float64x2_t& sum,const T* left,const T* right,int tap,float64x2_t w
     sum+=vmulq_laneq_f64(Reverse?high:low,weights,0);
     sum+=vmulq_laneq_f64(Reverse?low:high,weights,1);
 }
-
-template<class T>
-constexpr double divisor=std::is_same_v<T,std::int32_t>?2147483648.:1.;
 
 // Check the actual PCM bits, never a rounded waveform or a level threshold.
 // A negative float zero conservatively falls through to the normal filter.
@@ -229,6 +233,7 @@ void twoFrames(const T* left,const T* right,double position,double next,int firs
     dest[0]={sumL[0],sumR[0]};
     dest[1]={sumL[1],sumR[1]};
 }
+#endif
 }
 bool SincReader::prepare(const sample::SampleAsset& asset,std::uint64_t first,std::uint64_t last,
                          bool backward,unsigned hostRate,double semitones) noexcept {
@@ -249,6 +254,7 @@ bool SincReader::prepare(const sample::SampleAsset& asset,std::uint64_t first,st
 }
 SincReader::Frames SincReader::readFour(std::uint64_t n) const noexcept {
     if(n>=plan.outputFrames)return {};
+    #if MARBLS_NEON
     const double radius=kernel::radius*std::max(1.,plan.step);
     // SampleAsset bounds the physical frame count to at most 2^27.
     const int first=int(std::ceil(n*plan.step-radius));
@@ -294,6 +300,7 @@ SincReader::Frames SincReader::readFour(std::uint64_t n) const noexcept {
         };
         return integer?typed.template operator()<std::int32_t>():typed.template operator()<float>();
     }
+    #endif
     return {read(n),read(n+1),read(n+2),read(n+3)};
 }
 std::array<double,2> SincReader::read(std::uint64_t outputIndex) const noexcept {

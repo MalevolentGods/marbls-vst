@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
+#include "platform/MediaFiles.h"
 #include <string>
 #include <string_view>
-#include <sys/stat.h>
 namespace marbls::state {
-bool sameFileIdentity(const struct stat&,const struct stat&) noexcept;
-bool sameFileVersion(const struct stat&,const struct stat&) noexcept;
+bool sameFileIdentity(const files::Info&,const files::Info&) noexcept;
+bool sameFileVersion(const files::Info&,const files::Info&) noexcept;
 class ProjectDirectory {
     const char* mediaFolder = "MARBLS";
     int rootFd=-1,samplesFd=-1,mediaFd=-1;
-    struct stat rootIdentity{},samplesIdentity{},mediaIdentity{};
+    files::Info rootIdentity{},samplesIdentity{},mediaIdentity{};
 public:
     std::string root;
     ~ProjectDirectory();

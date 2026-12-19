@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include "platform/Random.h"
 #include "PluginSessionInternal.h"
+#include "platform/LibraryLocation.h"
 #include "control/MarblesEngine.h"
 #include "control/BeatScheduler.h"
 #include <algorithm>
@@ -9,7 +11,7 @@ namespace marbls::plugin {
 DEF_CLASS_IID(IServiceProvider)
 namespace {
 state::PatchState initialPatch(){
-    state::PatchState patch;auto seed=::arc4random();if(!seed)seed=1;
+    state::PatchState patch;auto seed=platform::randomSeed();
     patch.working.latestSeed=seed;patch.working.seedSequence=(std::uint64_t(seed)<<1)|1;
     control::MarblesEngine engine;engine.init(seed);control::EngineSnapshot snapshot;engine.save(snapshot);
     patch.working.engine.size=snapshot.size;std::copy_n(snapshot.bytes.begin(),snapshot.size,patch.working.engine.bytes.begin());
@@ -52,7 +54,10 @@ void PluginSession::Impl::shutdown() noexcept {
     }
     wake.notify_all();if(worker.joinable())worker.join();if(monitor.joinable())monitor.join();
 }
-PluginSession::PluginSession(sample::ImportOptions options):impl(std::make_unique<Impl>(options)){}
+PluginSession::PluginSession(sample::ImportOptions options){
+    if(!options.libraryRoot)options.libraryRoot=platform::configuredLibraryRoot;
+    impl=std::make_unique<Impl>(options);
+}
 PluginSession::~PluginSession()=default;
 std::uint64_t PluginSession::requestImport(std::string_view path){
     std::lock_guard lock(impl->admission);if(impl->closing.load(std::memory_order_acquire))return 0;

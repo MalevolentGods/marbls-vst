@@ -3,6 +3,7 @@
 #include "WaveformAnalysis.h"
 #include "CodecMemory.h"
 #include "state/MediaIdentity.h"
+#include "state/LibraryPath.h"
 #include "state/ProjectDirectory.h"
 #include "state/PortablePreset.h"
 #include "state/ProjectCollector.h"
@@ -10,17 +11,20 @@
 #include <algorithm>
 #include <cstring>
 #include <chrono>
-#include <fcntl.h>
 #include <limits>
 #include <mutex>
-#include <sys/stat.h>
+#ifndef _WIN32
 #include <sys/sysctl.h>
-#include <unistd.h>
+#endif
 namespace marbls::sample {
 namespace {
 constexpr std::uint64_t MiB=1024*1024,maximumSource=2147483648ull;
 std::uint64_t monotonic() noexcept {return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-bool sameFile(const struct stat& a,const struct stat& b) noexcept {
+bool libraryReference(const state::MediaReference& media) noexcept {
+    return media.rootHint.size && (media.kind==state::ReferenceKind::ExternalFile ||
+                                  media.kind==state::ReferenceKind::PortablePayload);
+}
+bool sameFile(const files::Info& a,const files::Info& b) noexcept {
     return a.st_dev==b.st_dev && a.st_ino==b.st_ino && a.st_size==b.st_size &&
         a.st_mtimespec.tv_sec==b.st_mtimespec.tv_sec && a.st_mtimespec.tv_nsec==b.st_mtimespec.tv_nsec &&
         a.st_ctimespec.tv_sec==b.st_ctimespec.tv_sec && a.st_ctimespec.tv_nsec==b.st_ctimespec.tv_nsec;
@@ -41,7 +45,7 @@ struct ImportService::Impl {
     struct Request {std::uint64_t id{},accepted{};std::string path;std::unique_ptr<state::PatchState> restored;bool relink=false;state::SampleIdentity expected;state::SourceProvenance retainedProvenance;std::optional<state::MediaReference> projectMedia;std::string projectRoot;
         MediaOperation operation=MediaOperation::Replace;std::optional<state::PresetDestination> overwrite;};
     struct Job {
-        Impl& owner;Request request;int descriptor=-1;struct stat initial{};
+        Impl& owner;Request request;int descriptor=-1;files::Info initial{};
         ImportTelemetry progress;ImportStage phase=ImportStage::Queued;std::uint64_t units=0,checks=0;
         ImportStatus failure;Generation generation;bool timedOut=false,superseded=false;
         state::SampleIdentity identity;state::SourceProvenance provenance;state::MediaReference media;
@@ -49,13 +53,33 @@ struct ImportService::Impl {
         std::optional<state::PresetSettings> settings;
         std::string_view embedded;
         bool keepSample=false;
+        std::string mappedRoot;
+        void rememberLibrary(state::MediaReference& reference) {
+            if(!owner.options.libraryRoot)return;
+            auto root=owner.options.libraryRoot();
+            auto suffix=state::librarySuffix(root,std::string(reference.location.view()));
+            if(!state::libraryCandidate(root,suffix).empty())reference.rootHint.set(root);
+        }
+        void resolveLibrary(const state::MediaReference& reference) {
+            if(!owner.options.libraryRoot || !libraryReference(reference))return;
+            files::Info info{};
+            if(state::localAbsolutePath(request.path) &&
+               (files::lstat(request.path.c_str(),&info)==0 || (errno!=ENOENT && errno!=ENOTDIR)))return;
+            auto root=owner.options.libraryRoot();
+            auto suffix=state::librarySuffix(std::string(reference.rootHint.view()),request.path);
+            auto candidate=state::libraryCandidate(root,suffix);
+            if(!candidate.empty()){
+                request.path=std::move(candidate);
+                mappedRoot=std::move(root);
+            }
+        }
         std::optional<state::SnapshotHandle> restoration;
         std::optional<state::FileDigestResult> original;
         std::unique_ptr<state::ProjectDirectory> project;
         std::unique_ptr<state::PortableReader> portable;
         bool referenceChecked=false,unavailable=false;
         explicit Job(Impl& service,Request r):owner(service),request(std::move(r)){progress.request=request.id;progress.operation=request.operation;}
-        ~Job(){if(descriptor>=0)::close(descriptor);}
+        ~Job(){if(descriptor>=0)files::close(descriptor);}
         bool check() noexcept {
             const auto now=owner.now();progress.elapsedNanoseconds=now>=request.accepted?now-request.accepted:UINT64_MAX;
             if(owner.latest.load(std::memory_order_acquire)!=request.id){superseded=true;failure={ImportError::Cancelled,"A newer import superseded this request"};return false;}
@@ -70,8 +94,8 @@ struct ImportService::Impl {
         }
         bool stable() noexcept {
             if(!embedded.empty())return true;
-            struct stat held{},named{};
-            if(::fstat(descriptor,&held)!=0 || ::stat(request.path.c_str(),&named)!=0 || !sameFile(initial,held) || !sameFile(initial,named) || (project && !project->stable())){
+            files::Info held{},named{};
+            if(files::fstat(descriptor,&held)!=0 || files::status(request.path.c_str(),&named)!=0 || !sameFile(initial,held) || !sameFile(initial,named) || (project && !project->stable())){
                 failure={ImportError::ChangedSource,"The source changed during import; the previous sample is retained"};return false;
             }return true;
         }
@@ -92,7 +116,7 @@ struct ImportService::Impl {
                     auto& job=*static_cast<Job*>(context);
                     while(!output.empty()){
                         if(!job.check())return false;const auto amount=std::min<std::size_t>(65536,output.size());
-                        auto n=::pread(job.descriptor,output.data(),amount,static_cast<off_t>(at));
+                        auto n=files::pread(job.descriptor,output.data(),amount,static_cast<std::int64_t>(at));
                         if(n<0 && errno==EINTR)continue;
                         if(n<=0){job.failure={ImportError::IO,"Could not read the stable source descriptor"};return false;}
                         job.progress.maximumReadBytes=std::max(job.progress.maximumReadBytes,static_cast<std::uint64_t>(n));
@@ -114,7 +138,11 @@ struct ImportService::Impl {
     SamplePreview display;
     std::array<char,64> osBuild{};
     Impl(plugin::InstanceServices& a,state::StateCoordinator& c,ImportOptions o):assets(a),coordinator(c),options(o){
+#ifdef _WIN32
+        std::copy_n("Windows x64",12,osBuild.begin());
+#else
         std::size_t size=osBuild.size();if(::sysctlbyname("kern.osversion",osBuild.data(),&size,nullptr,0)!=0)std::copy_n("unknown",8,osBuild.begin());
+#endif
         osBuild.back()=0;
     }
     std::uint64_t now() const noexcept {return options.hooks.nowNanoseconds?options.hooks.nowNanoseconds(options.hooks.context):monotonic();}
@@ -155,7 +183,7 @@ struct ImportService::Impl {
         {std::lock_guard lock(mutex);generation=display.generation;}
         if((j.request.operation==MediaOperation::SavePortable || j.request.operation==MediaOperation::SaveSettings) && !j.request.overwrite){
             if(!j.checkpoint(ImportStage::Open)){finishFailure();return;}
-            struct stat named{};const auto exists=::lstat(j.request.path.c_str(),&named)==0;
+            files::Info named{};const auto exists=files::lstat(j.request.path.c_str(),&named)==0;
             if(exists){
                 auto destination=state::inspectPresetDestination(j.request.path,preset);
                 if(!destination || !j.check()){if(j.failure)j.failure={ImportError::IO,"Could not inspect the portable destination; choose a different file"};finishFailure();return;}
@@ -193,7 +221,7 @@ struct ImportService::Impl {
         const bool havePatch=coordinator.saveValues(*patch);
         {std::lock_guard lock(mutex);
             if(j.request.operation==MediaOperation::Collect){
-                if(havePatch){display.path=patch->media.location;display.reference=patch->media.kind;}
+                if(havePatch){display.path=patch->media.location;display.reference=patch->media.kind;display.libraryReference=libraryReference(patch->media);}
                 stateChanges.fetch_add(1,std::memory_order_release);
             }
             j.progress.stage=ImportStage::Ready;j.progress.status={};j.progress.generation=display.generation;j.progress.availability=display.availability;
@@ -258,6 +286,7 @@ struct ImportService::Impl {
         j.identity=identity.identity;j.provenance=provenance.provenance;j.media.kind=j.embedded.empty()?state::ReferenceKind::ExternalFile:state::ReferenceKind::FactoryDemo;
         if(!j.media.location.set(j.request.path)){j.failure={ImportError::Malformed,"Source pathname is too long"};return {};}
         j.media.playable=j.identity;j.media.referencedFile=original.digest;j.media.referencedBytes=original.bytes;j.media.storage=std::holds_alternative<IntegerPlanes>(audio.pcm)?state::Storage::Int32Pcm:state::Storage::Float32Pcm;
+        if(!j.request.restored && !j.request.projectMedia && j.embedded.empty())j.rememberLibrary(j.media);
         if(j.request.relink){
             if(j.identity!=j.request.expected){j.failure={ImportError::IdentityMismatch,"Selected audio does not match the saved sample; use Replace to choose different audio"};return {};}
             j.provenance=j.request.retainedProvenance;
@@ -300,7 +329,7 @@ std::uint64_t ImportService::requestRelink(std::string_view path){
 }
 std::uint64_t ImportService::clockNow() const noexcept {return impl->now();}
 std::uint64_t ImportService::requestProjectFolder(std::string_view root){
-    if(root.empty() || root.front()!='/' || root.size()>4096 || root.find('\0')!=root.npos)return 0;
+    if(!state::localAbsolutePath(root) || root.size()>4096 || root.find('\0')!=root.npos)return 0;
     try {
         auto patch=std::make_unique<state::PatchState>();if(!impl->coordinator.saveValues(*patch) || !patch->hasSample || patch->media.kind!=state::ReferenceKind::ProjectRelative || !state::ProjectDirectory::validRelative(patch->media.location.view()))return 0;
         Impl::Request request;request.accepted=impl->now();request.operation=MediaOperation::ProjectFolder;request.relink=true;request.expected=patch->sample;request.retainedProvenance=patch->provenance;request.projectMedia=patch->media;request.projectRoot=root;
@@ -323,7 +352,7 @@ std::uint64_t ImportService::requestMedia(MediaOperation operation,std::string_v
         return impl->enqueue(std::move(request));
     }
     if(operation!=MediaOperation::Collect && operation!=MediaOperation::SaveSettings && operation!=MediaOperation::LoadSettings && operation!=MediaOperation::SavePortable && operation!=MediaOperation::LoadPortable)return 0;
-    if(path.empty() || path.front()!='/' || path.size()>4096 || path.find('\0')!=path.npos)return 0;
+    if(!state::localAbsolutePath(path) || path.size()>4096 || path.find('\0')!=path.npos)return 0;
     try {
         if(impl->options.hooks.allowAllocation && !impl->options.hooks.allowAllocation(impl->options.hooks.context,ImportAllocation::Request,path.size()+1))return 0;
         Impl::Request request;request.operation=operation;request.path=path;request.accepted=impl->now();return impl->enqueue(std::move(request));
@@ -387,7 +416,7 @@ bool ImportService::work(){
             }
             auto label=std::string_view(j.request.path);
             if(j.request.operation==MediaOperation::LoadSettings){
-                label.remove_prefix(label.rfind('/')+1);
+                label.remove_prefix(label.find_last_of(state::windowsPath(label)?"/\\":"/")+1);
                 label=label.substr(0,label.rfind('.'));
             }
             j.settings->label.set(label);
@@ -408,14 +437,16 @@ bool ImportService::work(){
         }
         if(j.request.restored && !j.restoration){
             if(j.request.operation==MediaOperation::LoadPortable){
+                j.rememberLibrary(j.request.restored->media);
                 auto name=std::string_view(j.request.path);
-                name.remove_prefix(name.rfind('/')+1);
+                name.remove_prefix(name.find_last_of(state::windowsPath(name)?"/\\":"/")+1);
                 j.request.restored->presetName={};
                 j.request.restored->presetName.set(name.substr(0,name.rfind('.')));
             }
             j.restoration=impl->coordinator.stageRestoration(*j.request.restored);
             if(!j.restoration){j.failure={ImportError::Allocation,"No state generation is available for transactional restoration"};impl->finishFailure();return true;}
             const auto& saved=*j.request.restored;
+            if(j.request.operation==MediaOperation::Restore)j.resolveLibrary(saved.media);
             j.preview.request=j.request.id;j.preview.identity=saved.sample;j.preview.provenance=saved.provenance;j.preview.path=saved.media.location;
             if(!saved.hasSample){j.referenceChecked=j.unavailable=true;j.progress.availability=MediaAvailability::Empty;}
             else if(saved.media.kind==state::ReferenceKind::FactoryDemo){
@@ -444,10 +475,11 @@ bool ImportService::work(){
                     if(j.project->open(j.request.projectRoot,false,projectMedia->location.view())){
                         j.request.path=j.project->root+"/"+std::string(projectMedia->location.view());j.descriptor=j.project->openFile(projectMedia->location.view());
                     }
-                }else j.descriptor=::open(j.request.path.c_str(),O_RDONLY|O_CLOEXEC|O_NONBLOCK);
+                }else if(!state::localAbsolutePath(j.request.path))errno=ENOENT;
+                else j.descriptor=files::open(j.request.path.c_str(),O_RDONLY|O_CLOEXEC|O_NONBLOCK|(j.mappedRoot.empty()?0:O_NOFOLLOW));
                 if(j.descriptor<0 && j.request.operation==MediaOperation::Restore && (errno==ENOENT || errno==ENOTDIR || (j.project && (errno==ELOOP || errno==ESTALE || errno==EINVAL)))){
                     j.referenceChecked=j.unavailable=true;j.progress.availability=MediaAvailability::Missing;
-                }else if(j.descriptor<0 || ::fstat(j.descriptor,&j.initial)!=0 || !S_ISREG(j.initial.st_mode) || j.initial.st_size<0){
+                }else if(j.descriptor<0 || files::fstat(j.descriptor,&j.initial)!=0 || !S_ISREG(j.initial.st_mode) || j.initial.st_size<0){
                     j.failure={ImportError::IO,"Choose a readable regular audio file"};impl->finishFailure();return true;
                 }
                 if(!j.unavailable && std::uint64_t(j.initial.st_size)>maximumSource){j.failure={ImportError::SourceLimit,"Source file exceeds 2 GiB"};impl->finishFailure();return true;}
@@ -476,6 +508,20 @@ bool ImportService::work(){
                 if(handle)j.generation=*handle;
             }
         }
+        // Only replace the saved reference after both the file digest and
+        // decoded identity match. Missing or changed media keeps the original.
+        if(j.generation && !j.mappedRoot.empty()){
+            auto& media=j.request.restored->media;
+            media.location={};
+            media.location.set(j.request.path);
+            media.rootHint={};
+            media.rootHint.set(j.mappedRoot);
+            j.preview.path=media.location;
+            impl->coordinator.cancelRestoration(*j.restoration);
+            j.restoration=impl->coordinator.stageRestoration(*j.request.restored);
+            if(!j.restoration){j.failure={ImportError::Allocation,"Cannot stage the verified library reference"};impl->finishFailure();return true;}
+            j.mappedRoot.clear();
+        }
         if(!j.checkpoint(ImportStage::Publish) || (j.descriptor>=0 && !j.stable())){impl->finishFailure();return true;}
         state::Accepted accepted;auto committedPatch=std::make_unique<state::PatchState>();
         {std::lock_guard lock(impl->mutex);
@@ -491,6 +537,7 @@ bool ImportService::work(){
                 if(impl->coordinator.saveValues(*committedPatch)){
                     j.progress.stateRevision=committedPatch->acceptedRevision;
                     j.preview.reference=committedPatch->media.kind;
+                    j.preview.libraryReference=libraryReference(committedPatch->media);
                     j.preview.presetName=committedPatch->presetName;
                 }
                 j.preview.restoredRequest=(j.settings || j.request.operation==MediaOperation::LoadPortable || j.request.operation==MediaOperation::Restore)?j.request.id:impl->display.restoredRequest;

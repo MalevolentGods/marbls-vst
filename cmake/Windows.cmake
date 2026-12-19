@@ -1,0 +1,30 @@
+# Native candidates use clang-cl and Microsoft's x64 ABI. The opt-in cross
+# check only exercises compilation and linking on the Mac.
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+  message(FATAL_ERROR "MARBLS requires a Windows x64 toolchain")
+endif()
+if(MARBLS_CROSS_CHECK AND CMAKE_CROSSCOMPILING AND MINGW)
+  if(NOT CMAKE_CXX_COMPILER_VERSION VERSION_EQUAL "23.1.8")
+    message(FATAL_ERROR "Cross-check requires LLVM-MinGW 20261215")
+  endif()
+  add_compile_options(-ffp-contract=off -fno-fast-math -fms-extensions)
+  add_link_options(-static)
+elseif(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_GENERATOR STREQUAL "Ninja")
+  if(NOT CMAKE_CXX_COMPILER_VERSION VERSION_EQUAL "20.1.8")
+    message(FATAL_ERROR "Expected clang-cl 20.1.8")
+  endif()
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  add_compile_options(/utf-8 /bigobj /clang:-ffp-contract=off /clang:-fno-fast-math)
+  add_link_options(/Brepro /STACK:8388608)
+else()
+  message(FATAL_ERROR "Use the Windows x64 preset in an x64 developer shell")
+endif()
+set(JUCE_MODULES_ONLY ON CACHE BOOL "Build JUCE modules without juceaide")
+add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+
+function(marbls_windows_bundle target)
+  target_sources(${target} PRIVATE "${SDK_ROOT}/public.sdk/source/main/dllmain.cpp")
+  set_target_properties(${target} PROPERTIES PREFIX "" SUFFIX ".vst3"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${target}.vst3/Contents/x86_64-win"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${target}.vst3/Contents/x86_64-win")
+endfunction()

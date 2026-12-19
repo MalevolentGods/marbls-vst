@@ -5,6 +5,9 @@ reference/SDK/render tests and native qualification procedures. See the
 [product specification](../specs/001-generative-sample-manipulation/spec.md) for acceptance criteria.
 The SDK self-test fixture and actual MARBLS integration targets are separate.
 
+See [Windows builds and release qualification](WINDOWS.md) for the separate
+Windows 11 x64 target, tag workflow and Zeus procedure.
+
 ## Pinned build
 
 Use native arm64 macOS, CMake 3.27.6, GNU Make 3.81, Apple clang 21.0.0 build
@@ -250,18 +253,25 @@ encoding and compatibility limits are in the state ownership contract.
 ### Project collection internals
 
 `ProjectCollector` runs on the bound instance worker and leases the matching immutable
-asset. It snapshots the expected media identity/reference, streams the exact still-matching
-source or a typed int32/float32 WAV, and changes only the reference after durable publication.
+asset. It snapshots the expected media identity/reference, copies a matching uncompressed
+PCM source or writes a typed int32/float32 WAV for compressed or unavailable media.
+Only the verified reference changes after publication.
 The copy/verification buffers and reference-update patch are bounded off-audio allocations;
 collection does not allocate a third decoded asset or restart the generator/voices.
 
-`ProjectDirectory` resolves an explicitly selected root, holds directory descriptors for
+On macOS, `ProjectDirectory` resolves an explicitly selected root, holds directory descriptors for
 `Samples/MARBLS`, and rejects symlinks below that root. Temporary files use exclusive
 creation; cleanup checks their inode identity. Publication uses `RENAME_EXCL`, exact byte
 verification for reuse, and suffixed names on collisions. `F_FULLFSYNC` falls back to `fsync`
 only for unsupported-operation errors. All three directory levels are synchronized before
 reference commit; failures leave the old reference and retain already-published files.
 A concurrent control edit is preserved; a changed sample/reference rejects the stale commit.
+
+On Windows, worker operations use UTF-8 drive paths and wide Win32 calls.
+Open project directories deny delete sharing and reparse points are rejected.
+New files use exclusive creation and write-through moves. Confirmed preset replacement
+uses a verified backup. File buffers are flushed. Windows directory revalidation
+does not provide Darwin directory synchronization, so directorySynced stays false.
 
 Project-relative host restore verifies the root hint and both file/playable identities.
 An explicit folder-relink request verifies the saved relative file under the selected root;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include "platform/Random.h"
 #include "SessionMessage.h"
 #include <cstdlib>
 #include <cstring>
@@ -10,7 +11,7 @@ namespace {
 struct Rendezvous {std::mutex mutex;std::map<SessionToken,std::weak_ptr<PluginSession>> entries;};
 Rendezvous& rendezvous(){static Rendezvous value;return value;}
 }
-SessionToken newSessionToken(){SessionToken value{};do{arc4random_buf(value.data(),value.size());}while(value==SessionToken{});return value;}
+SessionToken newSessionToken(){SessionToken value{};do{platform::randomBytes(value.data(),value.size());}while(value==SessionToken{});return value;}
 SessionRegistration::SessionRegistration(const std::shared_ptr<PluginSession>& service){
     if(!service)throw std::invalid_argument("missing instance service");
     auto& table=rendezvous();std::lock_guard lock(table.mutex);

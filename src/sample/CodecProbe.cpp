@@ -156,11 +156,11 @@ ProbeResult probe(const ByteSource& source) {
     std::array<std::byte,12> header{};
     if(source.size<4 || !source.read(0,std::span(header.data(),std::min<std::uint64_t>(header.size(),source.size))))
         return fail(ImportError::Truncated,"Audio header is incomplete or unreadable");
-    if(tag(header,"RIFF")){auto result=pcm(source,true);if(result.status || result.status.error!=ImportError::Unsupported)return result;return probeApple(source);}
+    if(tag(header,"RIFF")){auto result=pcm(source,true);if(result.status || result.status.error!=ImportError::Unsupported)return result;return probeCompressed(source);}
     if(tag(header,"FORM"))return pcm(source,false);
     if(tag(header,"fLaC"))return flac(source);
     if(tag(header,"OggS"))return probeVorbis(source);
-    return probeApple(source);
+    return probeCompressed(source);
 }
 DecodeResult decodeAudio(const ByteSource& source) {
     CodecMemoryScope memory;
@@ -170,7 +170,7 @@ DecodeResult decodeAudio(const ByteSource& source) {
             case Encoding::IntegerPcm:case Encoding::FloatPcm:return decodePcm(source,*parsed.info);
             case Encoding::Flac:return decodeFlac(source,*parsed.info);
             case Encoding::Vorbis:return decodeVorbis(source,*parsed.info);
-            case Encoding::Mp3:case Encoding::Aac:case Encoding::Alac:return decodeApple(source,*parsed.info);
+            case Encoding::Mp3:case Encoding::Aac:case Encoding::Alac:return decodeCompressed(source,*parsed.info);
             default:return {{ImportError::Unsupported,"Decoder route is not available"},{}};
         }
     } catch(const std::bad_alloc&) {memory.releaseFailedAllocations();return {{ImportError::Allocation,"Not enough memory to decode this source"},{}};}

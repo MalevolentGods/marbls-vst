@@ -10,6 +10,9 @@ native installations and their scope are recorded in
 `tests/qualification/evidence/native/installation.json`; that record is not proof
 that a later local installation has the same bytes.
 
+[Windows 11 x64 build, installation and Live 12 tests](docs/WINDOWS.md)
+are in development. Native Windows qualification is pending.
+
 ## Play the factory bank
 
 Open **Presets** in the header of Explore or Details. Select a sound and start
@@ -40,7 +43,7 @@ can have fewer cuts.
 
 ## Save a User preset
 
-Choose **Save preset…** at the bottom of the dropdown and enter a name.
+Choose **Save preset…** in the preset dropdown and enter a name.
 
 - Leave **Include sample** off to save a small `.marbls-settings` file. It
   applies the musical controls and equal slice count to your current region.
@@ -56,6 +59,38 @@ the two kinds. **User → Show User folder…** opens
 `.marbls` or `.mmucs` presets there to include them next time you open the menu.
 The **Media** commands still work with portable files elsewhere. Use a new name
 to save a variation of a file currently in use.
+
+## Use Ableton’s User Library
+
+Open the preset dropdown and choose **Ableton User Library**. Enable the
+suggested default folder if it matches Live, or choose **Choose User Library
+folder…** and select the root shown in Live’s Library settings. Each computer
+remembers its own location. MARBLS leaves Live’s preferences and the existing
+**User** preset folder alone. **Disconnect library** forgets the location and
+leaves all files in place.
+
+- **Save to User Library…** writes settings or a complete sound under
+  `Presets/MARBLS/`. Reopen the submenu to load it. Select **Include sample**
+  when sharing a sound with its audio. Saving keeps the current Set’s existing
+  recording reference. Load the saved sound to use the portable file.
+- **Import sample…** starts in `Samples/MARBLS/`. MARBLS creates both folders
+  when you connect. It never moves the original recording. Copy or sync the
+  library separately between machines.
+- New imports, relinks and portable files loaded from inside the connected
+  library remember their relative location. If the original is unavailable,
+  MARBLS checks the same path in the local library. Both file bytes and decoded
+  audio must match. Missing or changed media stays silent. Reopen the Set after
+  connecting the copied library. For an older absolute reference, relink the
+  recording or reload the portable preset and save the Set.
+- For collaborators, still use **Media → Collect Sample Into Project** for
+  each instance and copy the entire project. Project media stays independent
+  of this preference.
+
+For [Live browser presets](https://www.ableton.com/en/manual/using-plug-ins/#plug-in-presets),
+use Live’s Save Preset button on the VST3 device, or group MARBLS in an
+Instrument Rack and save the Rack to include its mappings. Live manages those
+presets. Open `.marbls` files from inside MARBLS. Saving a Live preset or Rack
+does not guarantee that Live copied the recording.
 
 ## Upgrading a validation installation
 
@@ -205,8 +240,9 @@ For a project you intend to move:
 
 1. Choose **Media → Collect Sample Into Project** and select the Live Project folder.
    The plugin writes verified media under `Samples/MARBLS/`, preserving the
-   original recording. It copies the matching source or writes the loaded audio as
-   a lossless WAV if that source is unavailable or changed.
+   original recording. It copies matching uncompressed WAV or AIFF media and
+   writes a lossless WAV from the loaded samples for compressed, changed or
+   unavailable sources.
 2. Wait for the collection success message, then **save the Live Set** to retain the
    new reference. Collection affects this instance; repeat it for other instances.
 3. Reopen the saved Set, then move the complete Project folder when needed. If the
@@ -214,8 +250,8 @@ For a project you intend to move:
    the new root, wait for recovery and save the Set again. The plugin verifies the
    saved media identity before using that folder.
 
-Live's **Collect All and Save** remains separately unqualified for these plugin
-references. Use the plugin's collection action for the documented workflow.
+Live 12.2.7 on Mac left a WAV referenced only by MARBLS outside the project
+during **Collect All and Save**. Use the plugin's collection action above.
 
 **Media → Save portable preset…** writes one `.marbls` file containing the full patch
 and playable audio. Saving it leaves the active instance's reference unchanged.

@@ -3,6 +3,7 @@
 #include "control/BeatScheduler.h"
 #include "plugin/Vst3Processor.h"
 #include "ui/PluginEditor.h"
+#include "ui/AbletonLibrary.h"
 using namespace marbls;
 using Op=sample::MediaOperation;
 namespace {
@@ -43,7 +44,43 @@ struct Host {
     }
 };
 }
-int main(){
+int main(int argc,char** argv){
+    if(argc==2)return test::run("headless library preference with actual plugin session", [&]{
+        juce::File home(argv[1]);
+        ui::AbletonLibrary config{ui::AbletonLibrary::preferenceFile()};
+        REQUIRE(juce::SystemStats::getEnvironmentVariable("CFFIXED_USER_HOME",{})==home.getFullPathName());
+        REQUIRE(config.preference.isAChildOf(home) && !config.preference.exists());
+        REQUIRE(!home.getChildFile("Original").exists() && !home.getChildFile("Project").exists());
+        auto folder=home.getChildFile("Original");
+        auto moved=home.getChildFile("Moved");
+        REQUIRE(folder.createDirectory().wasOk() && config.choose(folder));
+        auto recording=folder.getChildFile("Samples/MARBLS/source.wav");
+        test::OwnedWave wave;
+        REQUIRE(juce::File(wave.path).copyFileTo(recording));
+        Host h;
+        h.run(Op::Replace,recording.getFullPathName().toStdString());
+        auto original=test::saved(h.host);
+        REQUIRE(original.media.rootHint.view()==folder.getFullPathName().toStdString());
+        REQUIRE(folder.moveFileTo(moved) && config.choose(moved));
+        Host second;
+        second.restore(original);
+        auto loaded=test::saved(second.host);
+        REQUIRE(second.service->preview().availability==sample::MediaAvailability::Playable);
+        REQUIRE(second.service->preview().libraryReference);
+        REQUIRE(loaded.media.rootHint.view()==moved.getFullPathName().toStdString());
+        REQUIRE(loaded.sample==original.sample && loaded.controls==original.controls);
+        auto project=home.getChildFile("Project");
+        REQUIRE(project.createDirectory().wasOk());
+        second.run(Op::Collect,project.getFullPathName().toStdString());
+        auto collected=test::saved(second.host);
+        REQUIRE(collected.media.kind==state::ReferenceKind::ProjectRelative);
+        REQUIRE(!second.service->preview().libraryReference);
+        REQUIRE(config.choose({}) && moved.moveFileTo(home.getChildFile("Removed")));
+        Host third;
+        third.restore(collected);
+        REQUIRE(third.service->preview().availability==sample::MediaAvailability::Playable);
+        REQUIRE(test::saved(third.host).sample==original.sample);
+    });
     juce::ScopedJuceInitialiser_GUI gui;
     int failures=0;
     failures+=test::run("Meltdown demo, edited import, recall and reselection",[]{
@@ -219,6 +256,33 @@ int main(){
             REQUIRE(button->getX()>=160 && button->getRight()<=w-256);
         }
     });
+    failures+=test::run("Ableton library is opt-in, local and independent of the User presets",[]{
+        juce::TemporaryFile temp;
+        auto folder=temp.getFile();
+        auto standard=folder.getChildFile("Ableton/User Library");
+        auto custom=folder.getChildFile(juce::String::fromUTF8("音楽 Library"));
+        REQUIRE(standard.createDirectory().wasOk() && custom.createDirectory().wasOk());
+        ui::AbletonLibrary location{folder.getChildFile("preferences/library.txt")};
+        auto library=ui::UserLibrary::scan(folder.getChildFile("User"));
+        library.discover(location.read(),standard);
+        REQUIRE(!library.connected && library.detectedRoot==standard);
+        REQUIRE(!standard.getChildFile("Presets").exists());
+        REQUIRE(location.choose(custom));
+        REQUIRE(location.read()==custom && custom.getChildFile("Samples/MARBLS").isDirectory());
+        auto file=custom.getChildFile("Presets/MARBLS/Bass.marbls");
+        REQUIRE(file.create().wasOk());
+        library.discover(location.read(),standard);
+        REQUIRE(library.connected && library.files.empty() && library.abletonFiles.size()==1);
+        REQUIRE(library.abletonFiles.front()==file);
+        REQUIRE(!location.choose(folder.getChildFile("Not present")) && location.read()==custom);
+        auto offline=folder.getChildFile("Offline");
+        REQUIRE(custom.moveFileTo(offline));
+        library.discover(location.read(),standard);
+        REQUIRE(!library.connected && !custom.exists() && library.abletonFiles.empty());
+        REQUIRE(location.choose({}) && location.read()==juce::File{});
+        REQUIRE(offline.getChildFile("Presets/MARBLS/Bass.marbls").existsAsFile());
+        REQUIRE(folder.deleteRecursively());
+    });
     failures+=test::run("library discovers regular files and rejects unsafe names",[]{
         juce::TemporaryFile temp;
         auto root=temp.getFile();
@@ -246,6 +310,7 @@ int main(){
         REQUIRE(users.next() && users.getItem().isSeparator);
         REQUIRE(users.next() && users.getItem().text==juce::String::fromUTF8("Show User folder…"));
         REQUIRE(items.next() && items.getItem().text==juce::String::fromUTF8("Save preset…"));
+        REQUIRE(items.next() && items.getItem().text=="Ableton User Library" && items.getItem().subMenu);
         REQUIRE(root.deleteRecursively());
     });
     failures+=test::run("Capture and output survive rapid selection on a short region",[]{

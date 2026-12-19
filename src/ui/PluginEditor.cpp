@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "PluginEditor.h"
+#include "state/MediaPath.h"
 #include "WaveformView.h"
 namespace marbls::ui {
 namespace {
+juce::String displayName(std::string_view path) {
+    path.remove_prefix(path.find_last_of(state::windowsPath(path)?"/\\":"/")+1);
+    return juce::String::fromUTF8(path.data(),int(path.size()));
+}
 bool busy(sample::ImportStage stage){return stage>=sample::ImportStage::Queued && stage<=sample::ImportStage::Publish;}
 juce::String loading(sample::ImportStage stage){
     using S=sample::ImportStage;
@@ -170,6 +175,11 @@ void PluginEditor::poll(){
     const auto pattern=service->patternStatus();
     const auto name=pattern.presetName.view();
     presetButton.setButtonText(name.empty()?"Presets":juce::String::fromUTF8(name.data(),int(name.size())));
+    if(libraryChange.valid() && libraryChange.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+        bool ok=false;
+        try{ok=libraryChange.get();}catch(...){}
+        actionStatus=ok?"Library preference saved. Reopen Presets to browse.":"Cannot update library. Check the folder and write access.";
+    }
     if(libraryScan.valid() && libraryScan.wait_for(std::chrono::seconds(0))==std::future_status::ready){
         const bool requested=presetButton.takeMenuRequest();
         try{
@@ -184,16 +194,17 @@ void PluginEditor::poll(){
     resetButton.setEnabled(pattern.available && !runtime.fault);newPatternButton.setEnabled(!runtime.fault);
     patternStatus.setText(pattern.pending?(pattern.available?"Capture: Pending (previous available)":"Capture: Pending"):
         pattern.available?(pattern.workingChanged?"Capture: Available; working evolved":"Capture: Available"):"Capture: none",juce::dontSendNotification);
-    if(sample.request && sample.identity.rate){auto path=sample.path.view();auto filename=juce::String::fromUTF8(path.data(),int(path.size())).fromLastOccurrenceOf("/",false,false);
+    if(sample.request && sample.identity.rate){auto filename=displayName(sample.path.view());
         auto text=filename+"  |  "+juce::String(double(sample.identity.frames)/sample.identity.rate,3)+" s  |  "+
             (sample.identity.layout==state::Layout::Mono?"mono":"stereo")+"  |  "+juce::String(sample.identity.rate)+" Hz  |  "+
             (sample.reference==state::ReferenceKind::FactoryDemo?"Factory demo":sample.reference==state::ReferenceKind::ProjectRelative?"Project-relative reference":sample.reference==state::ReferenceKind::PortablePayload?"Portable preset reference":"External reference");
+        if(sample.libraryReference)text+="  |  Ableton User Library";
         if(sample.warnings&sample::frontPairWarning)text+="  |  Front pair selected";
         if(sample.warnings&sample::nonFiniteWarning)text+="  |  Non-finite samples replaced";
         metadata.setText(text,juce::dontSendNotification);metadata.setTooltip(text);
     }else metadata.setText("No recording loaded",juce::dontSendNotification);
     using S=sample::ImportStage;using Op=sample::MediaOperation;juce::String text;
-    if(confirmation)text="Replace existing file \""+juce::String(std::string(progress.resultPath.view())).fromLastOccurrenceOf("/",false,false)+"\"?";
+    if(confirmation)text="Replace existing file \""+displayName(progress.resultPath.view())+"\"?";
     else if(busy(progress.stage))text=progress.operation==Op::Collect?"Collecting this instance's sample...":(progress.operation==Op::SavePortable || progress.operation==Op::SaveSettings)?"Preparing preset...":loading(progress.stage);
     else if(progress.stage==S::Ready){
         if(progress.operation==Op::Collect)text="Save the Live Set. Collected this instance's sample with a project-relative reference.";
@@ -212,7 +223,11 @@ void PluginEditor::poll(){
     }
     if(runtime.fault)text="Unsupported processing configuration; reinitialize the audio device";
     else {
-        if(actionStatus.isNotEmpty() && !busy(progress.stage))text=actionStatus;
+        if(actionStatus.isNotEmpty() && !busy(progress.stage) && !confirmation){
+            if(sample.availability==sample::MediaAvailability::Missing || sample.availability==sample::MediaAvailability::Changed)
+                text+=" "+actionStatus;
+            else text=actionStatus;
+        }
         if(runtime.unsupportedContext && sample.generation)text+=" | Host tempo or position is unavailable; playback is paused";
     }
     setStatus(text);

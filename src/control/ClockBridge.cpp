@@ -8,7 +8,12 @@ namespace {
 using Wide=unsigned __int128;
 constexpr std::uint64_t maximum=std::numeric_limits<std::uint64_t>::max();
 bool supported(std::uint32_t r) noexcept { return r==44100||r==48000||r==88200||r==96000||r==176400||r==192000; }
-Wide hostAt(std::uint64_t tick,std::uint32_t rate) noexcept { return (Wide(tick)*rate+31999)/32000; }
+// Keep wide products and comparisons. Splitting before division avoids a
+// compiler-runtime dependency on __udivti3 under the Microsoft ABI.
+Wide scaleTime(std::uint64_t input,std::uint32_t mul,std::uint32_t div,std::uint32_t bias) noexcept {
+    return Wide(input/div)*mul + ((input%div)*mul+bias)/div;
+}
+Wide hostAt(std::uint64_t tick,std::uint32_t rate) noexcept { return scaleTime(tick,rate,32000,31999); }
 bool validClock(const state::ClockBridgeState& c) noexcept {
     if(!std::isfinite(c.hostRate) || c.hostRate<44100 || c.hostRate>192000) return false;
     auto rate=static_cast<std::uint32_t>(c.hostRate);
@@ -16,7 +21,7 @@ bool validClock(const state::ClockBridgeState& c) noexcept {
        c.partialCount>=5 || c.delayHead>=32 || c.delayCount>32 ||
        c.partialCount!=c.nativeTick%5 || c.nextOrdinal!=c.nativeTick-c.partialCount ||
        c.delayCount>c.nextOrdinal || !std::isfinite(c.tempo) || c.tempo<=0 || !std::isfinite(c.lastPpq)) return false;
-    auto expected=c.hostSample ? (Wide(c.hostSample-1)*32000)/rate+1 : 0;
+    auto expected=c.hostSample ? scaleTime(c.hostSample-1,32000,rate,0)+1 : 0;
     if(c.nativeTick!=expected || c.hostSample>maximum-c.latency-1) return false;
     for(auto x:c.ppq) if(!std::isfinite(x)) return false;
     for(unsigned i=0;i<5;++i) if((c.t[i]!=0 && c.t[i]!=3 && c.t[i]!=4) || c.x[i]!=c.t[i]) return false;
@@ -75,7 +80,7 @@ bool ClockBridge::enqueueMidi(std::uint8_t mask,const std::array<float,3>& veloc
     for(unsigned lane=0;lane<3;++lane)if((mask&(1u<<lane)) &&
         (!std::isfinite(velocity[lane]) || velocity[lane]<=0 || velocity[lane]>1))return false;
     const auto rate=static_cast<std::uint32_t>(clock_.hostRate);
-    auto tick=(Wide(clock_.hostSample)*32000+rate-1)/rate;
+    auto tick=scaleTime(clock_.hostSample,32000,rate,rate-1);
     if(midiCount_)tick=std::max(tick,Wide(midi_[(midiHead_+midiCount_-1)%midiCapacity].tick)+1);
     // Reserve arithmetic headroom for the fixed bridge delay too.
     if(tick>maximum || hostAt(static_cast<std::uint64_t>(tick),rate)>maximum-clock_.latency)return false;
@@ -94,7 +99,7 @@ bool ClockBridge::advance(const HostControlSample& sample,ControlSink sink) noex
     clock_.lastPpq=sample.ppq;clock_.tempo=tempo;
     // All supported host rates exceed 32 kHz: at most one native tick per sample.
     if(Wide(clock_.hostSample)*32000>=Wide(clock_.nativeTick)*rate) {
-        auto remainder=static_cast<std::uint32_t>((Wide(clock_.nativeTick)*rate)%32000);
+        auto remainder=static_cast<std::uint32_t>(((clock_.nativeTick%32000)*rate)%32000);
         double fraction=remainder?double(remainder)/32000.-1.:0.;
         auto fill=clock_.partialCount;
         clock_.ppq[fill]=sample.ppq+fraction*sample.beatsPerSample;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include "platform/Random.h"
 #include "PortablePreset.h"
 #include "ProjectDirectory.h"
 #include "MediaIdentity.h"
@@ -9,24 +10,22 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <fcntl.h>
-#include <unistd.h>
 namespace marbls::state {
 namespace {
 constexpr std::uint64_t manifestLimit=1048576,payloadLimit=536870912;
-struct Fd {int value=-1;~Fd(){if(value>=0)::close(value);}};
+struct Fd {int value=-1;~Fd(){if(value>=0)files::close(value);}};
 struct Destination {
-    Fd directory;std::string parent,leaf,path;struct stat identity{};
+    Fd directory;std::string parent,leaf,path;files::Info identity{};
     bool open(std::string_view selected){
-        if(selected.empty() || selected.front()!='/' || selected.size()>4096 || selected.find('\0')!=selected.npos){errno=EINVAL;return false;}
-        const auto at=selected.rfind('/');leaf=selected.substr(at+1);if(leaf.empty() || leaf=="." || leaf==".." || leaf.size()>255){errno=EINVAL;return false;}
-        std::string source(selected.substr(0,at?at:1));char* resolved=::realpath(source.c_str(),nullptr);if(!resolved)return false;
-        try{parent=resolved;}catch(...){::free(resolved);throw;}::free(resolved);path=parent+(parent=="/"?"":"/")+leaf;
+        if(!state::localAbsolutePath(selected) || selected.size()>4096 || selected.find('\0')!=selected.npos){errno=EINVAL;return false;}
+        const auto at=selected.find_last_of(state::windowsPath(selected)?"/\\":"/");leaf=selected.substr(at+1);if(leaf.empty() || leaf=="." || leaf==".." || leaf.size()>255){errno=EINVAL;return false;}
+        std::string source(selected.substr(0,at==2 && state::windowsPath(selected)?3:at?at:1));char* resolved=files::realpath(source.c_str(),nullptr);if(!resolved)return false;
+        try{parent=resolved;}catch(...){::free(resolved);throw;}::free(resolved);path=parent+(parent.ends_with("/")?"":"/")+leaf;
         if(path.size()>4096){errno=ENAMETOOLONG;return false;}
-        directory.value=::open(parent.c_str(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);return directory.value>=0 && ::fstat(directory.value,&identity)==0;
+        directory.value=files::open(parent.c_str(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);return directory.value>=0 && files::fstat(directory.value,&identity)==0;
     }
-    bool stable()const noexcept {struct stat current{};return directory.value>=0 && ::lstat(parent.c_str(),&current)==0 && sameFileIdentity(identity,current);}
-    int file(int flags=O_RDONLY) const noexcept {return ::openat(directory.value,leaf.c_str(),flags|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);}
+    bool stable()const noexcept {files::Info current{};return directory.value>=0 && files::lstat(parent.c_str(),&current)==0 && sameFileIdentity(identity,current);}
+    int file(int flags=O_RDONLY) const noexcept {return files::openat(directory.value,leaf.c_str(),flags|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);}
 };
 std::uint64_t little(std::span<const std::byte> bytes,unsigned at,unsigned n){std::uint64_t value=0;for(unsigned i=0;i<n;++i)value|=std::uint64_t(std::to_integer<unsigned>(bytes[at+i]))<<(i*8);return value;}
 void put(std::span<std::byte> bytes,unsigned at,std::uint64_t value,unsigned n){for(unsigned i=0;i<n;++i)bytes[at+i]=std::byte(value>>(8*i));}
@@ -41,30 +40,30 @@ struct Input {
         if(cancelled() || failure!=PresetError::None)return false;
         try{if(options.checkpoint){const auto e=options.checkpoint(options.context,PresetStage::Read,path,base+at);if(e){system=e;failure=PresetError::IO;return false;}}}catch(...){failure=PresetError::IO;return false;}
         if(cancelled())return false;
-        while(!out.empty()){auto n=::pread(descriptor,out.data(),std::min<std::size_t>(65536,out.size()),base+at);if(n<0 && errno==EINTR)continue;if(n<=0){system=errno;failure=PresetError::IO;return false;}at+=n;out=out.subspan(n);if(cancelled())return false;}return true;
+        while(!out.empty()){auto n=files::pread(descriptor,out.data(),std::min<std::size_t>(65536,out.size()),base+at);if(n<0 && errno==EINTR)continue;if(n<=0){system=errno;failure=PresetError::IO;return false;}at+=n;out=out.subspan(n);if(cancelled())return false;}return true;
     }
     sample::ByteSource source(){return {this,length,[](void* p,std::uint64_t at,std::span<std::byte> out)noexcept{return static_cast<Input*>(p)->read(at,out);},[](void* p)noexcept{return static_cast<Input*>(p)->cancelled();}};}
 };
-PresetDestination token(const struct stat& s,const Digest& digest){return {std::uint64_t(s.st_dev),std::uint64_t(s.st_ino),std::uint64_t(s.st_size),s.st_mtimespec.tv_sec,s.st_mtimespec.tv_nsec,s.st_ctimespec.tv_sec,s.st_ctimespec.tv_nsec,digest};}
-bool identityMatches(const struct stat& s,const PresetDestination& t,bool checkChange=true){return std::uint64_t(s.st_dev)==t.device && s.st_ino==t.inode && s.st_size>=0 && std::uint64_t(s.st_size)==t.bytes && s.st_mtimespec.tv_sec==t.modifiedSeconds && s.st_mtimespec.tv_nsec==t.modifiedNanoseconds && (!checkChange || (s.st_ctimespec.tv_sec==t.changedSeconds && s.st_ctimespec.tv_nsec==t.changedNanoseconds));}
+PresetDestination token(const files::Info& s,const Digest& digest){return {std::uint64_t(s.st_dev),std::uint64_t(s.st_ino),std::uint64_t(s.st_size),s.st_mtimespec.tv_sec,s.st_mtimespec.tv_nsec,s.st_ctimespec.tv_sec,s.st_ctimespec.tv_nsec,digest};}
+bool identityMatches(const files::Info& s,const PresetDestination& t,bool checkChange=true){return std::uint64_t(s.st_dev)==t.device && s.st_ino==t.inode && s.st_size>=0 && std::uint64_t(s.st_size)==t.bytes && s.st_mtimespec.tv_sec==t.modifiedSeconds && s.st_mtimespec.tv_nsec==t.modifiedNanoseconds && (!checkChange || (s.st_ctimespec.tv_sec==t.changedSeconds && s.st_ctimespec.tv_nsec==t.changedNanoseconds));}
 std::optional<PresetDestination> inspect(int fd,PresetOptions options={},std::string_view path={}){
-    struct stat initial{},after{};if(::fstat(fd,&initial)!=0 || !S_ISREG(initial.st_mode) || initial.st_size<0 || initial.st_size>2147483648ll)return {};
+    files::Info initial{},after{};if(files::fstat(fd,&initial)!=0 || !S_ISREG(initial.st_mode) || initial.st_size<0 || initial.st_size>2147483648ll)return {};
     Input input{fd,0,std::uint64_t(initial.st_size),options,path};auto source=input.source();auto digest=hashFile(source);
-    if(!digest.status || ::fstat(fd,&after)!=0 || !sameFileVersion(initial,after))return {};return token(after,digest.digest);
+    if(!digest.status || files::fstat(fd,&after)!=0 || !sameFileVersion(initial,after))return {};return token(after,digest.digest);
 }
-bool flushFile(int fd){if(::fcntl(fd,F_FULLFSYNC)==0)return true;return (errno==EINVAL || errno==ENOTSUP) && ::fsync(fd)==0;}
+
 }
 std::optional<PresetDestination> inspectPresetDestination(std::string_view path,PresetOptions options){
-    try{Destination destination;if(!destination.open(path))return {};Fd fd;fd.value=destination.file();if(fd.value<0)return {};auto result=inspect(fd.value,options,path);struct stat named{};
-        if(!result || !destination.stable() || ::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !identityMatches(named,*result))return {};return result;
+    try{Destination destination;if(!destination.open(path))return {};Fd fd;fd.value=destination.file();if(fd.value<0)return {};auto result=inspect(fd.value,options,path);files::Info named{};
+        if(!result || !destination.stable() || files::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !identityMatches(named,*result))return {};return result;
     }catch(...){return {};}
 }
 struct PortableReader::Impl {
-    PresetOptions options;Destination destination;Fd file;struct stat initial{};
+    PresetOptions options;Destination destination;Fd file;files::Info initial{};
     std::unique_ptr<PatchState> state;PresetError failure=PresetError::None;int system=0;
     std::uint64_t manifestBytes=0,payloadBytes=0;
     explicit Impl(PresetOptions o):options(o){}
-    bool stable()const noexcept {struct stat held{},named{};return file.value>=0 && destination.stable() && ::fstat(file.value,&held)==0 && ::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileVersion(initial,held) && sameFileVersion(initial,named);}
+    bool stable()const noexcept {files::Info held{},named{};return file.value>=0 && destination.stable() && files::fstat(file.value,&held)==0 && files::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileVersion(initial,held) && sameFileVersion(initial,named);}
     bool good(Input& input){if(input.failure!=PresetError::None){failure=input.failure;system=input.system;return false;}return true;}
     FileDigestResult hash(std::uint64_t at,std::uint64_t size){Input input{file.value,at,size,options,destination.path};auto source=input.source();auto digest=hashFile(source);if(!good(input) || !digest.status){if(failure==PresetError::None)failure=PresetError::IO;}return digest;}
 };
@@ -78,7 +77,7 @@ PresetError PortableReader::open(std::string_view path){
     auto& i=*impl;auto fail=[&](PresetError e){i.state.reset();return i.failure=e;};
     try{
         if(i.file.value>=0 || !i.destination.open(path))return fail(PresetError::InvalidDestination);
-        i.file.value=i.destination.file();if(i.file.value<0 || ::fstat(i.file.value,&i.initial)!=0 || !S_ISREG(i.initial.st_mode)){i.system=errno;return fail(PresetError::IO);}
+        i.file.value=i.destination.file();if(i.file.value<0 || files::fstat(i.file.value,&i.initial)!=0 || !S_ISREG(i.initial.st_mode)){i.system=errno;return fail(PresetError::IO);}
         if(i.initial.st_size<portableHeaderBytes || i.initial.st_size>portableHeaderBytes+manifestLimit+payloadLimit)return fail(PresetError::Malformed);
         Input input{i.file.value,0,std::uint64_t(i.initial.st_size),i.options,i.destination.path};std::array<std::byte,92> header{};
         if(!input.read(0,header) || !i.good(input))return fail(input.failure);
@@ -140,8 +139,8 @@ std::optional<PresetSettings> readSettings(std::string_view path,PresetOptions o
     Destination destination;
     if(!destination.open(path))return {};
     Fd file{destination.file()};
-    struct stat before{},after{};
-    if(file.value<0 || ::fstat(file.value,&before) || !S_ISREG(before.st_mode) ||
+    files::Info before{},after{};
+    if(file.value<0 || files::fstat(file.value,&before) || !S_ISREG(before.st_mode) ||
        before.st_size!=portableHeaderBytes+settingsBytes)return {};
     Input input{file.value,0,portableHeaderBytes+settingsBytes,options,path};
     std::array<std::byte,portableHeaderBytes> header{};
@@ -156,7 +155,7 @@ std::optional<PresetSettings> readSettings(std::string_view path,PresetOptions o
     if(!hash.status || !empty.status)return {};
     for(unsigned i=0;i<32;++i)
         if(header[28+i]!=std::byte(hash.digest[i]) || header[60+i]!=std::byte(empty.digest[i]))return {};
-    if(::fstatat(destination.directory.value,destination.leaf.c_str(),&after,AT_SYMLINK_NOFOLLOW) ||
+    if(files::fstatat(destination.directory.value,destination.leaf.c_str(),&after,AT_SYMLINK_NOFOLLOW) ||
        !destination.stable() || !sameFileVersion(before,after))return {};
     auto demo=little(bytes,0,4),count=little(bytes,4,4);
     if(demo>=demoLocations.size() || count<1 || count>64)return {};
@@ -183,9 +182,9 @@ PresetResult PortablePreset::save(std::string_view path,sample::Generation gener
     } lease{assets,{}};
     Destination destination;Fd authorizedFile;
     struct Temporary {
-        Destination& destination;Fd file;std::string name;struct stat identity{};bool owned=false;
-        ~Temporary(){struct stat named{};if(owned && ::fstatat(destination.directory.value,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,named))::unlinkat(destination.directory.value,name.c_str(),0);}
-        bool intact()const{struct stat named{},held{};return owned && ::fstat(file.value,&held)==0 && ::fstatat(destination.directory.value,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,held) && sameFileIdentity(identity,named);}
+        Destination& destination;Fd file;std::string name;files::Info identity{};bool owned=false;
+        ~Temporary(){files::Info named{};if(owned && files::fstatat(destination.directory.value,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,named))files::unlinkat(destination.directory.value,name.c_str(),0);}
+        bool intact()const{files::Info named{},held{};return owned && files::fstat(file.value,&held)==0 && files::fstatat(destination.directory.value,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,held) && sameFileIdentity(identity,named);}
     } temporary{destination};
     bool exchanged=false;
     auto fail=[&](PresetError error,int system=0){result.error=error;result.systemError=system;throw Failure{};};
@@ -193,28 +192,28 @@ PresetResult PortablePreset::save(std::string_view path,sample::Generation gener
     auto point=[&](PresetStage stage,std::uint64_t units=0){if(options.checkpoint){auto e=options.checkpoint(options.context,stage,result.path,units);if(e)fail(PresetError::IO,e);}cancellation();};
     auto contained=[&]{if(!destination.stable())fail(PresetError::Conflict);};
     auto rollback=[&]{
-        if(!exchanged)return;struct stat named{};
-        if(::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(named,temporary.identity) &&
-           ::renameatx_np(destination.directory.value,temporary.name.c_str(),destination.directory.value,destination.leaf.c_str(),RENAME_SWAP)==0){
-            exchanged=false;temporary.owned=true;result.retainedBackup.clear();::fsync(destination.directory.value);
+        if(!exchanged)return;files::Info named{};
+        if(files::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(named,temporary.identity) &&
+           files::publish(destination.directory.value,temporary.name,destination.leaf,true)==0){
+            exchanged=false;temporary.owned=true;result.retainedBackup.clear();files::fsync(destination.directory.value);
         }else result.retainedBackup=destination.parent+"/"+temporary.name;
     };
     try {
         cancellation();if(!destination.open(path))fail(PresetError::InvalidDestination,errno);result.path=destination.path;
         auto current=[&](bool afterExchange=false)->std::optional<PresetDestination>{
-            Fd existing;existing.value=::openat(destination.directory.value,(afterExchange?temporary.name:destination.leaf).c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+            Fd existing;existing.value=files::openat(destination.directory.value,(afterExchange?temporary.name:destination.leaf).c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
             if(existing.value<0)return {};auto identity=inspect(existing.value,options,result.path);cancellation();
-            struct stat named{};if(!identity || ::fstatat(destination.directory.value,(afterExchange?temporary.name:destination.leaf).c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !identityMatches(named,*identity))return {};return identity;
+            files::Info named{};if(!identity || files::fstatat(destination.directory.value,(afterExchange?temporary.name:destination.leaf).c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !identityMatches(named,*identity))return {};return identity;
         };
-        struct stat prior{};bool exists=::fstatat(destination.directory.value,destination.leaf.c_str(),&prior,AT_SYMLINK_NOFOLLOW)==0;
+        files::Info prior{};bool exists=files::fstatat(destination.directory.value,destination.leaf.c_str(),&prior,AT_SYMLINK_NOFOLLOW)==0;
         if(!exists && errno!=ENOENT)fail(PresetError::IO,errno);
         if(exists && !authorized)fail(PresetError::Conflict);
         if(authorized){
             // Keep the authorized old inode open through exchange and cleanup;
             // deletion/recreation cannot recycle its inode into our token.
             authorizedFile.value=destination.file();auto present=authorizedFile.value>=0?inspect(authorizedFile.value,options,result.path):std::nullopt;cancellation();
-            struct stat named{};
-            if(!present || *present!=*authorized || ::fstat(authorizedFile.value,&prior)!=0 || ::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !sameFileVersion(prior,named))fail(PresetError::Conflict);
+            files::Info named{};
+            if(!present || *present!=*authorized || files::fstat(authorizedFile.value,&prior)!=0 || files::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !sameFileVersion(prior,named))fail(PresetError::Conflict);
         }
         auto patch=std::make_unique<PatchState>();
         if(!coordinator.saveValues(*patch))fail(PresetError::Busy);
@@ -233,8 +232,8 @@ PresetResult PortablePreset::save(std::string_view path,sample::Generation gener
             std::string currentPath;
             if(patch->media.kind==ReferenceKind::ExternalFile || patch->media.kind==ReferenceKind::PortablePayload)currentPath=patch->media.location.view();
             else if(patch->media.kind==ReferenceKind::ProjectRelative && ProjectDirectory::validRelative(patch->media.location.view()))currentPath=std::string(patch->media.rootHint.view())+"/"+std::string(patch->media.location.view());
-            struct stat currentSource{};
-            if(!currentPath.empty() && ::stat(currentPath.c_str(),&currentSource)==0 && sameFileIdentity(prior,currentSource))fail(PresetError::SourceProtected);
+            files::Info currentSource{};
+            if(!currentPath.empty() && files::status(currentPath.c_str(),&currentSource)==0 && sameFileIdentity(prior,currentSource))fail(PresetError::SourceProtected);
         }
         std::vector<std::uint8_t> manifest;
         if(settingsOnly){
@@ -276,36 +275,36 @@ PresetResult PortablePreset::save(std::string_view path,sample::Generation gener
             },[](void* p)noexcept{return static_cast<Complete*>(p)->payload.cancelled();}};}
         } complete{header,manifestSource,pcm};auto input=complete.source();auto expected=hashFile(input);cancellation();if(!expected.status)fail(PresetError::IO);
         point(PresetStage::Create);contained();
-        for(unsigned attempt=0;attempt<32;++attempt){std::array<std::uint8_t,16> random{};::arc4random_buf(random.data(),random.size());temporary.name=".tmp-";for(auto b:random){temporary.name+="0123456789abcdef"[b>>4];temporary.name+="0123456789abcdef"[b&15];}
-            temporary.file.value=::openat(destination.directory.value,temporary.name.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(temporary.file.value>=0)break;if(errno!=EEXIST)fail(PresetError::IO,errno);}
-        if(temporary.file.value<0 || ::fstat(temporary.file.value,&temporary.identity)!=0)fail(PresetError::IO,errno);temporary.owned=true;
+        for(unsigned attempt=0;attempt<32;++attempt){std::array<std::uint8_t,16> random{};platform::randomBytes(random.data(),random.size());temporary.name=".tmp-";for(auto b:random){temporary.name+="0123456789abcdef"[b>>4];temporary.name+="0123456789abcdef"[b&15];}
+            temporary.file.value=files::openat(destination.directory.value,temporary.name.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(temporary.file.value>=0)break;if(errno!=EEXIST)fail(PresetError::IO,errno);}
+        if(temporary.file.value<0 || files::fstat(temporary.file.value,&temporary.identity)!=0)fail(PresetError::IO,errno);temporary.owned=true;
         std::vector<std::byte> buffer(65536);
         for(std::uint64_t offset=0;offset<input.size;){point(PresetStage::Write,offset);contained();if(!temporary.intact())fail(PresetError::Conflict);
             const auto n=std::size_t(std::min<std::uint64_t>(buffer.size(),input.size-offset));if(!input.read(offset,std::span(buffer.data(),n))){cancellation();fail(PresetError::IO);}
-            std::size_t written=0;while(written<n){auto count=::write(temporary.file.value,buffer.data()+written,n-written);if(count<0 && errno==EINTR)continue;if(count<=0)fail(PresetError::IO,errno);written+=count;}offset+=n;}
+            std::size_t written=0;while(written<n){auto count=files::write(temporary.file.value,buffer.data()+written,n-written);if(count<0 && errno==EINTR)continue;if(count<=0)fail(PresetError::IO,errno);written+=count;}offset+=n;}
         point(PresetStage::Verify);contained();auto verified=inspect(temporary.file.value,options,result.path);cancellation();
         if(!temporary.intact() || !verified || verified->hash!=expected.digest || verified->bytes!=expected.bytes)fail(PresetError::HashMismatch);
-        point(PresetStage::FileSync);contained();if(!flushFile(temporary.file.value))fail(PresetError::IO,errno);result.fileSynced=true;
+        point(PresetStage::FileSync);contained();if(!files::flush(temporary.file.value))fail(PresetError::IO,errno);result.fileSynced=true;
         point(PresetStage::Publish);contained();if(!temporary.intact())fail(PresetError::Conflict);
         // Recheck all bytes after the fault/race hook, then condition the final
         // replacement on the exact destination observed at confirmation.
         auto finalTemporary=inspect(temporary.file.value,options,result.path);cancellation();if(!finalTemporary || finalTemporary->hash!=expected.digest || finalTemporary->bytes!=expected.bytes)fail(PresetError::HashMismatch);
         if(authorized){
-            if(!flushFile(authorizedFile.value))fail(PresetError::IO,errno);
+            if(!files::flush(authorizedFile.value))fail(PresetError::IO,errno);
             auto present=current();if(!present || *present!=*authorized)fail(PresetError::Conflict);
             point(PresetStage::Exchange);contained();
-            if(::renameatx_np(destination.directory.value,temporary.name.c_str(),destination.directory.value,destination.leaf.c_str(),RENAME_SWAP)!=0)fail(PresetError::IO,errno);
+            if(files::publish(destination.directory.value,temporary.name,destination.leaf,true)!=0)fail(PresetError::IO,errno);
             temporary.owned=false;exchanged=true;result.published=true;result.retainedBackup=destination.parent+"/"+temporary.name;
             // An unsynchronized third party can race the precheck. Verify the
             // exchanged old inode and roll back before accepting such a swap.
             auto backup=current(true);if(!backup || backup->device!=authorized->device || backup->inode!=authorized->inode || backup->bytes!=authorized->bytes || backup->hash!=authorized->hash || backup->modifiedSeconds!=authorized->modifiedSeconds || backup->modifiedNanoseconds!=authorized->modifiedNanoseconds)fail(PresetError::Conflict);
         }else {
-            if(::renameatx_np(destination.directory.value,temporary.name.c_str(),destination.directory.value,destination.leaf.c_str(),RENAME_EXCL)!=0)fail(errno==EEXIST?PresetError::Conflict:PresetError::IO,errno);
+            if(files::publish(destination.directory.value,temporary.name,destination.leaf,false)!=0)fail(errno==EEXIST?PresetError::Conflict:PresetError::IO,errno);
             temporary.owned=false;result.published=true;
         }
-        point(PresetStage::DirectorySync);contained();if(::fsync(destination.directory.value)!=0)fail(PresetError::IO,errno);result.directorySynced=true;
-        point(PresetStage::Commit);contained();auto published=current();struct stat named{};
-        if(!published || published->hash!=expected.digest || published->bytes!=expected.bytes || ::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !sameFileIdentity(named,temporary.identity))fail(PresetError::Conflict);
+        point(PresetStage::DirectorySync);contained();if(files::fsync(destination.directory.value)!=0)fail(PresetError::IO,errno);result.directorySynced=files::directoryFlushSupported;
+        point(PresetStage::Commit);contained();auto published=current();files::Info named{};
+        if(!published || published->hash!=expected.digest || published->bytes!=expected.bytes || files::fstatat(destination.directory.value,destination.leaf.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !sameFileIdentity(named,temporary.identity))fail(PresetError::Conflict);
         {CommitScope commit(options.commit);if(!commit)fail(PresetError::Cancelled);result.committed=true;commit.accept();}
         if(exchanged){
             // The new destination is already durable. Cleanup is conditional on
@@ -314,12 +313,12 @@ PresetResult PortablePreset::save(std::string_view path,sample::Generation gener
                 if(options.checkpoint)result.cleanupError=options.checkpoint(options.context,PresetStage::Cleanup,result.path,0);
                 if(!result.cleanupError && options.cancelled && options.cancelled(options.context))result.cleanupError=ECANCELED;
                 if(!result.cleanupError){
-                    Fd backup;backup.value=::openat(destination.directory.value,temporary.name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
-                    auto identity=backup.value>=0?inspect(backup.value):std::nullopt;struct stat named{};
+                    Fd backup;backup.value=files::openat(destination.directory.value,temporary.name.c_str(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+                    auto identity=backup.value>=0?inspect(backup.value):std::nullopt;files::Info named{};
                     if(!identity || identity->device!=authorized->device || identity->inode!=authorized->inode || identity->bytes!=authorized->bytes || identity->hash!=authorized->hash ||
-                       ::fstatat(destination.directory.value,temporary.name.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !identityMatches(named,*identity) || !destination.stable())result.cleanupError=ESTALE;
-                    else if(::unlinkat(destination.directory.value,temporary.name.c_str(),0)!=0)result.cleanupError=errno;
-                    else {result.retainedBackup.clear();if(::fsync(destination.directory.value)!=0)result.cleanupError=errno;}
+                       files::fstatat(destination.directory.value,temporary.name.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !identityMatches(named,*identity) || !destination.stable())result.cleanupError=ESTALE;
+                    else if(files::unlinkat(destination.directory.value,temporary.name.c_str(),0)!=0)result.cleanupError=errno;
+                    else {result.retainedBackup.clear();if(files::fsync(destination.directory.value)!=0)result.cleanupError=errno;}
                 }
             }catch(...){result.cleanupError=EIO;}
             exchanged=false;

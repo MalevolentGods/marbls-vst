@@ -4,6 +4,27 @@ function(marbls_test name source labels)
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 60)
 endfunction()
+add_test(NAME windows_release_tooling
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/support/WindowsReleaseTests.py")
+add_test(NAME live_render_comparison
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/support/LiveRenderComparisonTests.py")
+marbls_test(platform_replay_tests render/PlatformReplayTests.cpp "render;clock")
+target_link_libraries(platform_replay_tests PRIVATE marbls_clock marbls_state marbls_dsp)
+set_tests_properties(platform_replay_tests PROPERTIES TIMEOUT 180)
+marbls_test(platform_state_tests unit/PlatformStateTests.cpp "unit;state")
+target_link_libraries(platform_state_tests PRIVATE marbls_state)
+marbls_test(platform_transfer_tests integration/PlatformTransferTests.cpp "integration;state")
+target_link_libraries(platform_transfer_tests PRIVATE marbls_import marbls_dsp)
+if(APPLE)
+  add_test(NAME collected_m4a_transfer COMMAND platform_transfer_tests
+    "${PROJECT_SOURCE_DIR}/tests/fixtures/regression/M4A-alac-48000-2ch-24bit.m4a")
+  add_test(NAME collected_mp3_transfer COMMAND platform_transfer_tests
+    "${PROJECT_SOURCE_DIR}/tests/fixtures/generated/MP3-libmp3lame-48000-2ch-16bit-cbr.mp3")
+endif()
+if(WIN32)
+  include(Windows.cmake)
+  return()
+endif()
 marbls_test(harness_self_tests support/HarnessSelfTests.cpp "infrastructure;concurrency")
 add_test(NAME harness_negative_control COMMAND harness_self_tests --negative-control)
 set_tests_properties(harness_negative_control PROPERTIES WILL_FAIL TRUE LABELS infrastructure)
@@ -343,3 +364,9 @@ target_sources(preset_bank_tests PRIVATE "${SDK_ROOT}/public.sdk/source/common/m
 target_link_libraries(preset_bank_tests PRIVATE marbls_plugin marbls_vst3_harness)
 set_tests_properties(preset_bank_tests PROPERTIES TIMEOUT 120
   ENVIRONMENT "CFFIXED_USER_HOME=${CMAKE_CURRENT_BINARY_DIR}/preset-test-home")
+
+# Give the headless plugin fresh, disposable preferences on every run.
+add_test(NAME ableton_library_recall
+  COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/support/LibraryHome.py"
+          "$<TARGET_FILE:preset_bank_tests>")
+set_tests_properties(ableton_library_recall PROPERTIES TIMEOUT 60 LABELS "vst3;state;integration")

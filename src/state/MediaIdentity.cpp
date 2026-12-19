@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "MediaIdentity.h"
+#ifdef _WIN32
+#include <windows.h>
+#include <bcrypt.h>
+#else
 #include <CommonCrypto/CommonDigest.h>
+#endif
 #include <bit>
 #include <cmath>
 #include <limits>
@@ -20,8 +25,24 @@ ImportStatus shape(const sample::DecodedAudio& a) noexcept {
         return {ImportError::Malformed,"PCM planes do not match the declared frame count"};
     return {};
 }
-// CommonCrypto is supplied by the pinned macOS SDK/system. No per-hash heap object.
 class Sha256 {
+#ifdef _WIN32
+    BCRYPT_HASH_HANDLE handle{};
+    bool okay{};
+public:
+    Sha256() noexcept {
+        okay = BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE,&handle,nullptr,0,nullptr,0,0)>=0;
+    }
+    Sha256(const Sha256&)=delete;
+    ~Sha256() { if (handle) BCryptDestroyHash(handle); }
+    void add(const void* data,std::size_t bytes) noexcept {
+        auto input=static_cast<PUCHAR>(const_cast<void*>(data));
+        okay = okay && bytes<=65536 && BCryptHashData(handle,input,static_cast<ULONG>(bytes),0)>=0;
+    }
+    bool finish(Digest& result) noexcept {
+        return okay && BCryptFinishHash(handle,result.data(),static_cast<ULONG>(result.size()),0)>=0;
+    }
+#else
     CC_SHA256_CTX context_{};
     bool okay_{};
 public:
@@ -30,12 +51,13 @@ public:
         // All callers supply a bounded buffer no larger than 64 KiB.
         okay_ &= bytes<=65536 && CC_SHA256_Update(&context_,data,static_cast<CC_LONG>(bytes))==1;
     }
+    bool finish(Digest& result) noexcept { return okay_ && CC_SHA256_Final(result.data(),&context_)==1; }
+#endif
     template<class T> void little(T value) noexcept {
         std::array<std::uint8_t,sizeof(T)> bytes{};
         for(unsigned i=0;i<bytes.size();++i)bytes[i]=std::uint8_t(value>>(8*i));
         add(bytes.data(),bytes.size());
     }
-    bool finish(Digest& result) noexcept { return okay_ && CC_SHA256_Final(result.data(),&context_)==1; }
 };
 }
 ImportStatus sanitizePcm(sample::DecodedAudio& a,const sample::ByteSource* cancellation) noexcept {

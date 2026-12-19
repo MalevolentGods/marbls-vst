@@ -2,7 +2,11 @@
 #include "RuntimeDiagnostics.h"
 #include <bit>
 #include <limits>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <mach/mach_time.h>
+#endif
 namespace marbls::plugin {
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 namespace {
@@ -10,12 +14,25 @@ bool supportedRate(std::uint32_t r) noexcept {
     return r==44100 || r==48000 || r==88200 || r==96000 || r==176400 || r==192000;
 }
 }
+#ifdef _WIN32
+Timebase systemTimebase() noexcept {
+    LARGE_INTEGER hz{};
+    if (!QueryPerformanceFrequency(&hz) || hz.QuadPart<=0 || hz.QuadPart>UINT32_MAX) return {};
+    return {1000000000u,static_cast<std::uint32_t>(hz.QuadPart)};
+}
+std::uint64_t monotonicTicks() noexcept {
+    LARGE_INTEGER value{};
+    QueryPerformanceCounter(&value);
+    return value.QuadPart;
+}
+#else
 Timebase systemTimebase() noexcept {
     mach_timebase_info_data_t info{};
     if (mach_timebase_info(&info)!=KERN_SUCCESS) return {};
     return {info.numer,info.denom};
 }
 std::uint64_t monotonicTicks() noexcept { return mach_absolute_time(); }
+#endif
 bool belowQuarterDeadline(std::uint64_t ticks, Timebase clock, std::uint32_t frames,
                           std::uint32_t rate) noexcept {
     if(!clock.numerator || !clock.denominator || !frames || frames>65536 || !supportedRate(rate)) return false;

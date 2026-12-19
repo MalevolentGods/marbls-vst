@@ -5,6 +5,7 @@
 #include "plugin/InstanceServices.h"
 #include "state/StateCoordinator.h"
 #include <memory>
+#include <string>
 #include <string_view>
 namespace marbls::sample {
 enum class ImportStage : std::uint8_t { Idle,Queued,Retirement,Open,Probe,Hash,Decode,Identity,Waveform,Verify,Publish,Ready,Cancelled,Failed,TimedOut,AwaitingOverwrite };
@@ -20,6 +21,7 @@ struct ImportOptions {
     ImportHooks hooks;
     std::uint64_t timeoutNanoseconds=30000000000ull;
     std::uint64_t scratchLimit=128ull*1024*1024,waveformLimit=16ull*1024*1024;
+    std::string (*libraryRoot)(){}; // Worker only, including headless restore.
 };
 struct ImportTelemetry {
     std::uint64_t request{},elapsedNanoseconds{},hashedBytes{},decodedFrames{},maximumReadBytes{},waveformBytes{},codecScratchBytes{},peakAccountedBytes{};

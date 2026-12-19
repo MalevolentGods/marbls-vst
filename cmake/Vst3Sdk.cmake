@@ -1,4 +1,4 @@
-# Narrow macOS/Unix Makefiles SDK build using unchanged pinned sources.
+# Narrow platform SDK build using unchanged pinned sources.
 # Source lists adapted from Steinberg SMTG_VST3_SDK.cmake (MIT, copyright 2025
 # Steinberg Media Technologies GmbH; full notice in licenses/vst3sdk/LICENSE.txt).
 # The SDK's top-level project requires xcodebuild even with Unix Makefiles. This
@@ -35,14 +35,19 @@ target_include_directories(pluginterfaces PUBLIC "${SDK_ROOT}")
 
 target_compile_definitions(pluginterfaces PUBLIC $<$<CONFIG:Debug>:DEVELOPMENT=1> $<$<NOT:$<CONFIG:Debug>>:RELEASE=1>)
 
+if(WIN32)
+  set(sdk_platform win32.cpp)
+else()
+  set(sdk_platform mac.mm)
+endif()
 add_library(sdk_common STATIC
   "${SDK_ROOT}/public.sdk/source/common/commoniids.cpp"
   "${SDK_ROOT}/public.sdk/source/common/commonstringconvert.cpp"
   "${SDK_ROOT}/public.sdk/source/common/openurl.cpp"
   "${SDK_ROOT}/public.sdk/source/common/readfile.cpp"
   "${SDK_ROOT}/public.sdk/source/vst/vstpresetfile.cpp"
-  "${SDK_ROOT}/public.sdk/source/common/threadchecker_mac.mm"
-  "${SDK_ROOT}/public.sdk/source/common/systemclipboard_mac.mm"
+  "${SDK_ROOT}/public.sdk/source/common/threadchecker_${sdk_platform}"
+  "${SDK_ROOT}/public.sdk/source/common/systemclipboard_${sdk_platform}"
 )
 
 target_include_directories(sdk_common PUBLIC "${SDK_ROOT}")
@@ -53,7 +58,7 @@ add_library(sdk STATIC
   "${SDK_ROOT}/public.sdk/source/common/pluginview.cpp"
   "${SDK_ROOT}/public.sdk/source/main/pluginfactory.cpp"
   "${SDK_ROOT}/public.sdk/source/main/moduleinit.cpp"
-  "${SDK_ROOT}/public.sdk/source/vst/utility/dataexchange.cpp"
+  "$<$<NOT:$<BOOL:${MINGW}>>:${SDK_ROOT}/public.sdk/source/vst/utility/dataexchange.cpp>"
   "${SDK_ROOT}/public.sdk/source/vst/utility/stringconvert.cpp"
   "${SDK_ROOT}/public.sdk/source/vst/utility/systemtime.cpp"
   "${SDK_ROOT}/public.sdk/source/vst/utility/testing.cpp"
@@ -83,7 +88,7 @@ add_library(sdk_hosting STATIC
   "${SDK_ROOT}/public.sdk/source/vst/hosting/processdata.cpp"
   "${SDK_ROOT}/public.sdk/source/vst/utility/stringconvert.cpp"
   "${SDK_ROOT}/public.sdk/source/vst/vstinitiids.cpp"
-  "${SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm"
+  "${SDK_ROOT}/public.sdk/source/vst/hosting/module_${sdk_platform}"
 )
 
 target_include_directories(sdk_hosting PUBLIC "${SDK_ROOT}")
@@ -91,9 +96,17 @@ target_include_directories(sdk_hosting PUBLIC "${SDK_ROOT}")
 target_compile_definitions(sdk_hosting PUBLIC $<$<CONFIG:Debug>:DEVELOPMENT=1> $<$<NOT:$<CONFIG:Debug>>:RELEASE=1>)
 
 target_compile_definitions(pluginterfaces PRIVATE SMTG_USE_STDATOMIC_H=1)
-target_link_libraries(base PUBLIC "-framework CoreFoundation" "-framework Foundation")
-target_link_libraries(sdk_common PUBLIC base pluginterfaces "-framework AppKit")
+if(WIN32)
+  target_link_libraries(base PUBLIC ole32 uuid)
+  target_link_libraries(sdk_common PUBLIC base pluginterfaces shell32 user32)
+else()
+  target_link_libraries(base PUBLIC "-framework CoreFoundation" "-framework Foundation")
+  target_link_libraries(sdk_common PUBLIC base pluginterfaces "-framework AppKit")
+  set_source_files_properties("${SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm"
+    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 target_link_libraries(sdk PUBLIC sdk_common)
 target_link_libraries(sdk_hosting PUBLIC sdk_common)
-set_source_files_properties("${SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm"
-  PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+if(MINGW)
+  target_compile_options(sdk_common PRIVATE -include exception)
+endif()

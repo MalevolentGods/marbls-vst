@@ -1,0 +1,60 @@
+name: Windows VST3 release
+on:
+  push:
+    tags:
+      - '[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.deleted == false
+    runs-on: windows-2022
+    steps:
+      - name: Preserve pinned bytes
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate tag and metadata
+        run: python scripts/windows-release.py check "$env:GITHUB_REF_NAME"
+      - name: Build and validate x64 Release
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          set "PATH=%ProgramFiles%\LLVM\bin;%PATH%"
+          cmake --preset windows-x64 || exit /b 1
+          cmake --build --preset windows-x64 || exit /b 1
+          ctest --preset windows-x64 || exit /b 1
+          python scripts/windows-release.py package "%GITHUB_REF_NAME%" || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MARBLS-Windows-${{ github.ref_name }}
+          path: dist/windows/*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: MARBLS-Windows-${{ github.ref_name }}
+          path: dist/windows
+      - name: Attach files to a draft and publish final versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/windows-release.py publish "$GITHUB_REF_NAME"

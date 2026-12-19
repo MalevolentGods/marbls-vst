@@ -65,6 +65,16 @@
       "environment": {
         "DEVELOPER_DIR": "/Library/Developer/CommandLineTools"
       }
+    },
+    {
+      "name": "windows-x64",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/windows-x64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl"
+      }
     }
   ],
   "buildPresets": [
@@ -87,6 +97,11 @@
       "name": "release",
       "configurePreset": "release",
       "jobs": 8
+    },
+    {
+      "name": "windows-x64",
+      "configurePreset": "windows-x64",
+      "jobs": 4
     }
   ],
   "testPresets": [
@@ -123,6 +138,16 @@
     {
       "name": "release",
       "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-x64",
+      "configurePreset": "windows-x64",
       "output": {
         "outputOnFailure": true
       },

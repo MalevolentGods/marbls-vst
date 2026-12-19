@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+#include "platform/Random.h"
 #include "ProjectCollector.h"
 #include "ProjectDirectory.h"
 #include "MediaIdentity.h"
@@ -7,29 +8,24 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
-#include <fcntl.h>
-#include <unistd.h>
 namespace marbls::state {
 namespace {
-struct Descriptor {int value=-1;~Descriptor(){if(value>=0)::close(value);}};
+struct Descriptor {int value=-1;~Descriptor(){if(value>=0)files::close(value);}};
 struct Lease {
     plugin::InstanceServices& assets;sample::Generation generation;
     ~Lease(){if(generation)assets.releaseLease(generation);}
 };
 struct Temporary {
-    int directory=-1;Descriptor file;std::string name;struct stat identity{};bool owned=false;
-    ~Temporary(){struct stat named{};if(owned && ::fstatat(directory,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,named))::unlinkat(directory,name.c_str(),0);}
-    bool intact() const noexcept {struct stat held{},named{};return owned && ::fstat(file.value,&held)==0 && ::fstatat(directory,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,held) && sameFileIdentity(identity,named);}
+    int directory=-1;Descriptor file;std::string name;files::Info identity{};bool owned=false;
+    ~Temporary(){files::Info named{};if(owned && files::fstatat(directory,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,named))files::unlinkat(directory,name.c_str(),0);}
+    bool intact() const noexcept {files::Info held{},named{};return owned && files::fstat(file.value,&held)==0 && files::fstatat(directory,name.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileIdentity(identity,held) && sameFileIdentity(identity,named);}
 };
 bool readDescriptor(void* p,std::uint64_t at,std::span<std::byte> out) noexcept {
     int fd=*static_cast<int*>(p);
-    while(!out.empty()){auto n=::pread(fd,out.data(),out.size(),static_cast<off_t>(at));if(n<0 && errno==EINTR)continue;if(n<=0)return false;out=out.subspan(n);at+=n;}return true;
+    while(!out.empty()){auto n=files::pread(fd,out.data(),out.size(),static_cast<std::int64_t>(at));if(n<0 && errno==EINTR)continue;if(n<=0)return false;out=out.subspan(n);at+=n;}return true;
 }
 sample::ByteSource descriptorSource(int& fd,std::uint64_t size){return {&fd,size,readDescriptor};}
-bool flushFile(int fd) noexcept {
-    if(::fcntl(fd,F_FULLFSYNC)==0)return true;
-    return (errno==EINVAL || errno==ENOTSUP) && ::fsync(fd)==0;
-}
+
 std::string hex(const Digest& digest){std::string s;s.reserve(64);for(auto b:digest){s+="0123456789abcdef"[b>>4];s+="0123456789abcdef"[b&15];}return s;}
 struct PcmWave {
     const sample::SampleAsset& asset;
@@ -70,10 +66,10 @@ CollectionResult ProjectCollector::collect(std::string_view selected,sample::Gen
     };
     try {
         checkpoint(CollectionStage::Root,selected);
-        if(selected.empty() || selected.front()!='/' || selected.size()>4096 || selected.find('\0')!=selected.npos)fail(CollectionError::InvalidRoot);
+        if(!state::localAbsolutePath(selected) || selected.size()>4096 || selected.find('\0')!=selected.npos)fail(CollectionError::InvalidRoot);
         // Check the explicit selection before creating any owned subdirectory.
-        struct stat selectedInfo{};std::string selectedPath(selected);
-        if(::stat(selectedPath.c_str(),&selectedInfo)!=0 || !S_ISDIR(selectedInfo.st_mode))fail(CollectionError::InvalidRoot,errno);
+        files::Info selectedInfo{};std::string selectedPath(selected);
+        if(files::status(selectedPath.c_str(),&selectedInfo)!=0 || !S_ISDIR(selectedInfo.st_mode))fail(CollectionError::InvalidRoot,errno);
         auto patch=std::make_unique<PatchState>();
         if(!coordinator.saveValues(*patch) || !patch->hasSample || !assets.acquireLease(generation))fail(CollectionError::NoSample);
         Lease lease{assets,generation};const auto* asset=assets.borrowLeased(generation);
@@ -81,22 +77,25 @@ CollectionResult ProjectCollector::collect(std::string_view selected,sample::Gen
         ProjectDirectory directory;
         if(!directory.open(selected,true))fail(CollectionError::Containment,errno);
         auto contained=[&]{if(!directory.stable())fail(CollectionError::Containment,errno);};
-        Descriptor original;struct stat sourceVersion{};std::string originalPath;std::unique_ptr<ProjectDirectory> originalProject;
-        if(patch->media.kind==ReferenceKind::ExternalFile){originalPath=patch->media.location.view();original.value=::open(originalPath.c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);}
+        Descriptor original;files::Info sourceVersion{};std::string originalPath;std::unique_ptr<ProjectDirectory> originalProject;
+        if(patch->media.kind==ReferenceKind::ExternalFile){originalPath=patch->media.location.view();if(localAbsolutePath(originalPath))original.value=files::open(originalPath.c_str(),O_RDONLY|O_NONBLOCK|O_CLOEXEC);}
         else if(patch->media.kind==ReferenceKind::ProjectRelative){
             originalProject=std::make_unique<ProjectDirectory>();
             if(originalProject->open(patch->media.rootHint.view(),false,patch->media.location.view())){originalPath=originalProject->root+"/"+std::string(patch->media.location.view());original.value=originalProject->openFile(patch->media.location.view());}
         }
-        auto sourceStable=[&]{struct stat held{},named{};return original.value>=0 && ::fstat(original.value,&held)==0 && ::stat(originalPath.c_str(),&named)==0 && sameFileVersion(sourceVersion,held) && sameFileVersion(sourceVersion,named) && (!originalProject || originalProject->stable());};
+        auto sourceStable=[&]{files::Info held{},named{};return original.value>=0 && files::fstat(original.value,&held)==0 && files::status(originalPath.c_str(),&named)==0 && sameFileVersion(sourceVersion,held) && sameFileVersion(sourceVersion,named) && (!originalProject || originalProject->stable());};
         PcmWave wave(*asset);auto input=wave.source();bool exact=false;std::string extension=".wav";
         FileDigestResult expected;
-        if(original.value>=0 && ::fstat(original.value,&sourceVersion)==0 && S_ISREG(sourceVersion.st_mode) && sourceVersion.st_size>0 && sourceVersion.st_size<=2147483648ll){
+        if(original.value>=0 && files::fstat(original.value,&sourceVersion)==0 && S_ISREG(sourceVersion.st_mode) && sourceVersion.st_size>0 && sourceVersion.st_size<=2147483648ll){
             auto source=descriptorSource(original.value,sourceVersion.st_size);source.localPath=originalPath.c_str();auto hash=checkedHash(source);
             if(hash.status && sourceStable() && hash.digest==patch->media.referencedFile && (!patch->media.referencedBytes || hash.bytes==patch->media.referencedBytes)){
                 auto description=sample::probe(source);
-                if(description.status && description.info && sourceStable()){
-                    constexpr std::array<const char*,7> extensions{".wav",".aiff",".flac",".ogg",".mp3",".m4a",".aac"};
-                    extension=extensions[unsigned(description.info->container)];input=source;expected=hash;exact=true;
+                // Compressed decoders can differ in trimming and rounding across hosts.
+                // Freeze their loaded playable planes without changing provenance.
+                if(description.status && description.info && sourceStable() &&
+                   (description.info->encoding==sample::Encoding::IntegerPcm ||
+                    description.info->encoding==sample::Encoding::FloatPcm)){
+                    extension=description.info->container==sample::Container::Aiff?".aiff":".wav";input=source;expected=hash;exact=true;
                 }
             }
         }
@@ -109,12 +108,12 @@ CollectionResult ProjectCollector::collect(std::string_view selected,sample::Gen
         Temporary temporary;temporary.directory=directory.descriptor();
         checkpoint(CollectionStage::Create,directory.root);contained();
         for(unsigned attempt=0;attempt<32;++attempt){
-            std::array<unsigned char,16> random{};::arc4random_buf(random.data(),random.size());Digest name{};std::copy(random.begin(),random.end(),name.begin());temporary.name=".tmp-"+hex(name).substr(0,32);
-            temporary.file.value=::openat(temporary.directory,temporary.name.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+            std::array<unsigned char,16> random{};platform::randomBytes(random.data(),random.size());Digest name{};std::copy(random.begin(),random.end(),name.begin());temporary.name=".tmp-"+hex(name).substr(0,32);
+            temporary.file.value=files::openat(temporary.directory,temporary.name.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
             if(temporary.file.value>=0)break;if(errno!=EEXIST)fail(CollectionError::IO,errno);
         }
         if(temporary.file.value<0)fail(CollectionError::IO,errno);
-        if(::fstat(temporary.file.value,&temporary.identity)!=0)fail(CollectionError::IO,errno);temporary.owned=true;
+        if(files::fstat(temporary.file.value,&temporary.identity)!=0)fail(CollectionError::IO,errno);temporary.owned=true;
         std::vector<std::byte> buffer(65536);
         for(std::uint64_t offset=0;offset<input.size;){
             checkpoint(CollectionStage::Write,directory.root+"/Samples/MARBLS/"+temporary.name,offset);contained();
@@ -122,7 +121,7 @@ CollectionResult ProjectCollector::collect(std::string_view selected,sample::Gen
             if(exact && !sourceStable())fail(CollectionError::ChangedSource);
             const auto n=std::size_t(std::min<std::uint64_t>(buffer.size(),input.size-offset));
             if(!input.read(offset,std::span(buffer.data(),n)))fail(input.cancelled()?CollectionError::Cancelled:CollectionError::IO,errno);
-            std::size_t written=0;while(written<n){auto count=::write(temporary.file.value,buffer.data()+written,n-written);if(count<0 && errno==EINTR)continue;if(count<=0)fail(CollectionError::IO,errno);written+=count;}offset+=n;
+            std::size_t written=0;while(written<n){auto count=files::write(temporary.file.value,buffer.data()+written,n-written);if(count<0 && errno==EINTR)continue;if(count<=0)fail(CollectionError::IO,errno);written+=count;}offset+=n;
         }
         checkpoint(CollectionStage::Verify,directory.root);contained();
         if(exact && !sourceStable())fail(CollectionError::ChangedSource);
@@ -130,20 +129,20 @@ CollectionResult ProjectCollector::collect(std::string_view selected,sample::Gen
         if(!temporary.intact() || !verified.status || verified.digest!=expected.digest)fail(CollectionError::Verify);
         if(exact){auto finalSource=checkedHash(input);if(!finalSource.status || finalSource.digest!=expected.digest || !sourceStable())fail(CollectionError::ChangedSource);}
         checkpoint(CollectionStage::FileSync,directory.root);contained();
-        if(!flushFile(temporary.file.value))fail(CollectionError::IO,errno);result.fileSynced=true;
-        struct stat verifiedVersion{};if(::fstat(temporary.file.value,&verifiedVersion)!=0)fail(CollectionError::IO,errno);
+        if(!files::flush(temporary.file.value))fail(CollectionError::IO,errno);result.fileSynced=true;
+        files::Info verifiedVersion{};if(files::fstat(temporary.file.value,&verifiedVersion)!=0)fail(CollectionError::IO,errno);
         const auto stem=hex(patch->sample.audio);std::string filename;Descriptor published;
         for(unsigned suffix=0;suffix<10000;++suffix){
             filename=stem+(suffix?"-"+std::to_string(suffix):"")+extension;result.path=directory.root+"/Samples/MARBLS/"+filename;
             contained();
-            struct stat now{};if(!temporary.intact() || ::fstat(temporary.file.value,&now)!=0 || !sameFileVersion(now,verifiedVersion))fail(CollectionError::Verify);
-            int candidate=::openat(directory.descriptor(),filename.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+            files::Info now{};if(!temporary.intact() || files::fstat(temporary.file.value,&now)!=0 || !sameFileVersion(now,verifiedVersion))fail(CollectionError::Verify);
+            int candidate=files::openat(directory.descriptor(),filename.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
             if(candidate>=0){
-                Descriptor existing;existing.value=candidate;struct stat before{},after{},named{};
-                if(::fstat(candidate,&before)==0 && S_ISREG(before.st_mode) && std::uint64_t(before.st_size)==expected.bytes){
+                Descriptor existing;existing.value=candidate;files::Info before{},after{},named{};
+                if(files::fstat(candidate,&before)==0 && S_ISREG(before.st_mode) && std::uint64_t(before.st_size)==expected.bytes){
                     auto s=descriptorSource(existing.value,expected.bytes);auto hash=checkedHash(s);
-                    if(hash.status && hash.digest==expected.digest && ::fstat(candidate,&after)==0 && sameFileVersion(before,after) && ::fstatat(directory.descriptor(),filename.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileVersion(after,named)){
-                        if(!flushFile(candidate))fail(CollectionError::IO,errno);
+                    if(hash.status && hash.digest==expected.digest && files::fstat(candidate,&after)==0 && sameFileVersion(before,after) && files::fstatat(directory.descriptor(),filename.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0 && sameFileVersion(after,named)){
+                        if(!files::flush(candidate))fail(CollectionError::IO,errno);
                         published.value=existing.value;existing.value=-1;result.reused=true;break;
                     }
                 }continue;
@@ -152,22 +151,22 @@ CollectionResult ProjectCollector::collect(std::string_view selected,sample::Gen
             // Inject the race after the absence check, immediately before the
             // atomic no-replace operation. EEXIST retries a distinct suffix.
             checkpoint(CollectionStage::Publish,result.path,suffix);contained();
-            if(!temporary.intact() || ::fstat(temporary.file.value,&now)!=0 || !sameFileVersion(now,verifiedVersion))fail(CollectionError::Verify);
-            if(::renameatx_np(directory.descriptor(),temporary.name.c_str(),directory.descriptor(),filename.c_str(),RENAME_EXCL)==0){
-                temporary.owned=false;result.published=true;published.value=::dup(temporary.file.value);if(published.value<0)fail(CollectionError::IO,errno);break;
+            if(!temporary.intact() || files::fstat(temporary.file.value,&now)!=0 || !sameFileVersion(now,verifiedVersion))fail(CollectionError::Verify);
+            if(files::publish(directory.descriptor(),temporary.name,filename,false)==0){
+                temporary.owned=false;result.published=true;published.value=files::dup(temporary.file.value);if(published.value<0)fail(CollectionError::IO,errno);break;
             }
             if(errno!=EEXIST)fail(CollectionError::IO,errno);
         }
         if(!result.published && !result.reused)fail(CollectionError::IO,EEXIST);
         checkpoint(CollectionStage::DirectorySync,result.path);contained();
-        if(!directory.sync())fail(CollectionError::IO,errno);result.directorySynced=true;
+        if(!directory.sync())fail(CollectionError::IO,errno);result.directorySynced=files::directoryFlushSupported;
         checkpoint(CollectionStage::ReferenceCommit,result.path);contained();
         // Re-verify the actual named destination after hooks/publication/sync.
         // A concurrently changed destination never becomes the saved reference.
-        struct stat before{},after{},named{};
-        if(::fstat(published.value,&before)!=0 || before.st_size<0 || std::uint64_t(before.st_size)!=expected.bytes)fail(CollectionError::Verify);
+        files::Info before{},after{},named{};
+        if(files::fstat(published.value,&before)!=0 || before.st_size<0 || std::uint64_t(before.st_size)!=expected.bytes)fail(CollectionError::Verify);
         auto finalInput=descriptorSource(published.value,expected.bytes);auto finalHash=checkedHash(finalInput);
-        if(!finalHash.status || finalHash.digest!=expected.digest || ::fstat(published.value,&after)!=0 || !sameFileVersion(before,after) || ::fstatat(directory.descriptor(),filename.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !sameFileVersion(after,named))fail(CollectionError::Verify);
+        if(!finalHash.status || finalHash.digest!=expected.digest || files::fstat(published.value,&after)!=0 || !sameFileVersion(before,after) || files::fstatat(directory.descriptor(),filename.c_str(),&named,AT_SYMLINK_NOFOLLOW)!=0 || !sameFileVersion(after,named))fail(CollectionError::Verify);
         MediaReference media;media.kind=ReferenceKind::ProjectRelative;media.playable=patch->sample;media.referencedFile=expected.digest;media.referencedBytes=expected.bytes;
         media.storage=std::holds_alternative<sample::IntegerPlanes>(asset->pcm)?Storage::Int32Pcm:Storage::Float32Pcm;
         if(!media.location.set("Samples/MARBLS/"+filename) || !media.rootHint.set(directory.root))fail(CollectionError::InvalidRoot);

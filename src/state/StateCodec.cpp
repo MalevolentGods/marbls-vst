@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "StateCodec.h"
+#include "MediaPath.h"
 #include "control/MarblesEngine.h"
 #include <algorithm>
 #include <bit>
@@ -162,7 +163,7 @@ bool validEngine(const GeneratorArchive& archive) noexcept {
     control::MarblesEngine staging;return staging.restore(snapshot);
 }
 bool safeRelative(std::string_view path) noexcept {
-    if(path.empty() || path.front()=='/')return false;
+    if(path.empty() || path.front()=='/' || path.find_first_of(":\\")!=path.npos)return false;
     while(!path.empty()) {
         const auto separator=path.find('/');const auto component=path.substr(0,separator);
         if(component.empty() || component=="." || component=="..")return false;
@@ -186,8 +187,8 @@ StateError validate(const PatchState& p) noexcept {
     if(p.hasSample) {
         const auto location=p.media.location.view();
         if(p.media.kind==ReferenceKind::ProjectRelative) {
-            if(!safeRelative(location) || (!p.media.rootHint.view().empty() && p.media.rootHint.view().front()!='/'))return StateError::InvalidValue;
-        } else if(location.empty() || location.front()!='/')return StateError::InvalidValue;
+            if(!safeRelative(location) || (!p.media.rootHint.view().empty() && !savedAbsolutePath(p.media.rootHint.view())))return StateError::InvalidValue;
+        } else if(!savedAbsolutePath(location))return StateError::InvalidValue;
         const auto& source=p.provenance;
         if(source.originalBytes>2147483648ull || source.originalChannels>8 || source.bits>64 ||
            source.validStart>source.rawFrames || source.validFrames>source.rawFrames-source.validStart ||

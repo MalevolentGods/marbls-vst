@@ -54,7 +54,7 @@ def verify_sources(root, manifest, cmake):
             if path in seen: raise ValueError(f'Duplicate inventory path: {path}')
             seen.add(path)
             check_file(path, record['sha256'], record['bytes'])
-            if bool(path.stat().st_mode & 0o111) != record['executable']:
+            if sys.platform != "win32" and bool(path.stat().st_mode & 0o111) != record['executable']:
                 raise ValueError(f'Executable mode differs: {path}')
     # Include unlisted source files in the audit; nested SDK submodule roots are
     # already included in the global inventory and are not treated as extras.
@@ -124,7 +124,8 @@ def main():
     try:
         manifest = json.loads((ROOT / 'docs/source-manifest.json').read_text())
         count = verify_sources(ROOT, manifest, (ROOT / 'cmake/Dependencies.cmake').read_text())
-        print(f'PASS {count} vendored source hashes/modes and exact CMake pins')
+        checks = "hashes" if sys.platform == "win32" else "hashes/modes"
+        print(f'PASS {count} vendored source {checks} and exact CMake pins')
         if not args.sources_only:
             count = verify_fixtures(ROOT, metadata_only=args.metadata_only, routine=args.routine)
             print(f'PASS {count} fixture {"metadata/coverage only" if args.metadata_only else "identities, oracles and recipe coverage"}')

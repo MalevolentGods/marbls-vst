@@ -47,7 +47,9 @@ public:
 private:
     void openPresetMenu();
     void showPresets(UserLibrary);
-    void saveUserPreset(const juce::File&);
+    void saveUserPreset(const juce::File&,bool ableton=false);
+    void configureLibrary(juce::File);
+    void browseLibrary(const juce::File&,bool selectRoot);
     void presetRequest(sample::MediaOperation,std::string_view);
     void timerCallback() override{poll();}
     bool actionResult(state::Accepted);
@@ -65,6 +67,7 @@ private:
     juce::ToggleButton includeAudio{"Include sample"};
     std::unique_ptr<juce::AlertWindow> saveDialog;
     std::future<UserLibrary> libraryScan;
+    std::future<bool> libraryChange;
     juce::TextButton importButton{"Import..."},cancelButton{"Cancel"},panicButton{"Panic"};
     juce::TextButton mediaButton{"Media..."},overwriteButton{"Replace file"},keepFileButton{"Keep existing"};
     juce::TextButton captureButton{"Capture Pattern"},resetButton{"Reset to Capture"},newPatternButton{"New Pattern"};
