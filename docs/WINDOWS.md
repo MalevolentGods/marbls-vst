@@ -131,8 +131,11 @@ The Mac build is ad hoc signed and has no notarization.
 The maintainer increments N in `X.Y.Z-PRE.N`, starting at 1 for each base version.
 The tag supplies the number. Use a fresh number for every new candidate.
 The base version must agree in CMake, Commitizen, both factory classes and the Mac plist.
-The current base can be checked locally with
-`python scripts/windows-release.py check 0.1.0-PRE.1`.
+From the previous tagged version, run `cz bump --check-consistency --files-only`
+once to prepare the next base version and changelog without creating a tag.
+Review the changes and run `python3 scripts/windows-release.py check X.Y.Z-PRE.1`
+with the intended tag before committing. Keep the numeric base unchanged across
+numbered candidates and the final tag. The `-PRE.N` suffix belongs only on the tag.
 
 | Example pushed tag | GitHub release | Windows download |
 | --- | --- | --- |
