@@ -15,6 +15,7 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT = Path(os.environ.get('MARBLS_EVIDENCE', ROOT / 'tests/qualification/evidence')) / 'automated/T097'
 ROOT_FILES = {'README.md', 'LICENSE', 'CMakeLists.txt', 'CMakePresets.json', 'Makefile'}
+README_IMAGES = {'docs/screenshots/explore.png', 'docs/screenshots/details.png'}
 TREES = {'src', 'cmake', 'scripts', 'docs', 'licenses', 'third_party', 'tests'}
 
 
@@ -24,7 +25,7 @@ def digest(path):
 
 
 def include(path):
-    if path.as_posix() in ROOT_FILES:
+    if path.as_posix() in ROOT_FILES or path.as_posix() in README_IMAGES:
         return True
     if path.parts[0] not in TREES:
         return False

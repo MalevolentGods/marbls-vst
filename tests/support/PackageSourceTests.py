@@ -46,14 +46,15 @@ class PackageSourceTests(unittest.TestCase):
 
 
     def test_private_material(self):
-        for name in ('tests/fixtures/generated/manifest.json', 'tests/fixtures/song.wav', 'tests/fixtures/private.inc',
+        for name in ('docs/screenshots/private.png', 'tests/fixtures/generated/manifest.json', 'tests/fixtures/song.wav', 'tests/fixtures/private.inc',
                      'tests/fixtures/listening-material.json', 'tests/fixtures/musical-material.json',
                      'tests/qualification/evidence/native/test.py', 'build/sample.cpp',
                      'tests/reference/generated/test.inc', '.env', 'tests/fixtures/generated/test.py'):
             self.assertFalse(include(Path(name)), name)
 
     def test_build_material(self):
-        for name in ('LICENSE', 'Makefile', 'src/plugin/Vst3Processor.cpp',
+        for name in ('docs/screenshots/explore.png', 'docs/screenshots/details.png',
+                     'LICENSE', 'Makefile', 'src/plugin/Vst3Processor.cpp',
                      'cmake/PluginInfo.plist.in', 'third_party/JUCE/LICENSE.md',
                      'licenses/cobbles/LICENSE', 'tests/fixtures/manifest.json',
                      'tests/fixtures/LiveTempo.inc', 'tests/fixtures/patches/fix.patch', 'tests/qualification/RenderBatchState.cpp'):
