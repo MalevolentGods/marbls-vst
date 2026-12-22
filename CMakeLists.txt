@@ -195,6 +195,12 @@ if(WIN32)
   include(cmake/WindowsValidator.cmake)
 else()
   target_sources(MARBLS PRIVATE "${SDK_ROOT}/public.sdk/source/main/macmain.cpp")
+  # Keep weak JUCE singletons (including TimerThread) local to this bundle.
+  # A JUCE host may have a different ABI for the same C++ symbols.
+  target_link_options(MARBLS PRIVATE
+    "LINKER:-exported_symbol,_bundleEntry"
+    "LINKER:-exported_symbol,_bundleExit"
+    "LINKER:-exported_symbol,_GetPluginFactory")
   set_target_properties(MARBLS PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION vst3
     PREFIX "" SUFFIX "" MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/cmake/PluginInfo.plist.in")
   # Finder needs the eight-byte package marker even when Info.plist declares BNDL.

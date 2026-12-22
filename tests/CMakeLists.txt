@@ -203,6 +203,10 @@ add_test(NAME native_collection_batch_tooling
     "$<TARGET_FILE:collection_batch_state>" "$<TARGET_FILE:render_batch_state>")
 set_tests_properties(native_collection_batch_tooling PROPERTIES LABELS "infrastructure;recovery" TIMEOUT 120)
 
+add_test(NAME bundle_exports_tests COMMAND "${Python3_EXECUTABLE}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/support/BundleExportsTests.py" "$<TARGET_FILE:MARBLS>")
+set_tests_properties(bundle_exports_tests PROPERTIES LABELS "vst3;bundle")
+
 add_executable(bundle_smoke_tests integration/BundleSmokeTests.mm)
 set_source_files_properties(integration/BundleSmokeTests.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(bundle_smoke_tests PRIVATE support "${PROJECT_SOURCE_DIR}/src")
