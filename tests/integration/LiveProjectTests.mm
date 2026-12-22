@@ -14,6 +14,8 @@ NSWindow* document(){
     auto window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100)
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     window.releasedWhenClosed=NO;
+    // Polling must observe the requested visibility even during AppKit transitions.
+    window.animationBehavior=NSWindowAnimationBehaviorNone;
     window.alphaValue=0;
     [window orderFront:nil];
     return window;
@@ -24,7 +26,13 @@ bool poll(const std::shared_ptr<void>& token){
     auto timer=static_cast<CFRunLoopTimerRef>(token.get());
     REQUIRE(timer && CFRunLoopTimerIsValid(timer));
     CFRunLoopTimerSetNextFireDate(timer,CFAbsoluteTimeGetCurrent());
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,false);
+    // A busy main loop can spend the entire first slice handling window events.
+    const auto due=CFRunLoopTimerGetNextFireDate(timer);
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(1);
+    while(CFRunLoopTimerIsValid(timer) && CFRunLoopTimerGetNextFireDate(timer)<=due){
+        REQUIRE(std::chrono::steady_clock::now()<deadline);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode,.01,false);
+    }
     return CFRunLoopTimerIsValid(timer);
 }
 
@@ -65,7 +73,10 @@ int liveProjectTests(const state::PatchState& patch,const std::filesystem::path&
         failures+=test::run("cold launch never follows a replacement window",[&]{
             auto timer=plugin::awaitLiveProject(service,request);
             auto original=document();
+            REQUIRE(original.visible && original.canBecomeMainWindow);
             REQUIRE(poll(timer));
+            [original orderOut:nil];
+            REQUIRE(!original.visible);
             [original close];
             auto replacement=document();
             replacement.representedURL=url;
