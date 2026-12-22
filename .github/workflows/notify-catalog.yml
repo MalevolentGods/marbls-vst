@@ -1,0 +1,24 @@
+name: Notify catalog
+run-name: Notify catalog for ${{ inputs.tag || github.event.release.tag_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing published release tag
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: catalog-notify
+    steps:
+      - uses: MalevolentGods/mg-catalog/notify@f92aab854f12b335ba6dfa5abfff72720db3c711
+        with:
+          mode: publish
+          tag: ${{ inputs.tag }}
+          client-id: ${{ vars.MG_CATALOG_CLIENT_ID }}
+          private-key: ${{ secrets.MG_CATALOG_PRIVATE_KEY }}
