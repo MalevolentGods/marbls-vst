@@ -1,3 +1,9 @@
+## 0.2.1 (2026-12-21)
+
+### Fix
+
+- Prevent a crash when opening the MARBLS editor in OpenStudio on macOS.
+
 ## 0.2.0 (2026-12-19)
 
 ### Feat

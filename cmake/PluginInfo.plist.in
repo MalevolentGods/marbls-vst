@@ -6,8 +6,8 @@
 <key>CFBundleName</key><string>MARBLS</string>
 <key>CFBundleDisplayName</key><string>MARBLS</string>
 <key>CFBundlePackageType</key><string>BNDL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>0.2.0</string>
+<key>CFBundleShortVersionString</key><string>0.2.1</string>
+<key>CFBundleVersion</key><string>0.2.1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHumanReadableCopyright</key><string>AGPL-3.0-only; see accompanying source and notices.</string>
 </dict></plist>
